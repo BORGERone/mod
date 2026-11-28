@@ -52,7 +52,7 @@ public final class VarScopeStore453 extends SavedData {
         public final GuideNpc npc;
         public final BlockTalk358.Where where;
         public final NpcDialogueGraph graph;
-        public final NpcDialogueGraph.Node node;
+        public NpcDialogueGraph.Node node;
 
         public TextVarContext(MinecraftServer server, ServerPlayer player, GuideNpc npc,
                 BlockTalk358.Where where, NpcDialogueGraph graph, NpcDialogueGraph.Node node) {

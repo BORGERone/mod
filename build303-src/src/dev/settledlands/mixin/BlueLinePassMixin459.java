@@ -172,4 +172,29 @@ public abstract class BlueLinePassMixin459 {
             CallbackInfo ci) {
         CHECK_NON_PLAYER.remove();
     }
+
+    // ---- Deferred afterCutscene -> resumeCutscenes ----
+
+    @Inject(method = "afterCutscene(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;ILdev/settledlands/npc/BlockTalk358$Where;)V",
+            at = @At("HEAD"), remap = false)
+    private static void settledlands$recordAfterCutscene459(ServerPlayer player,
+            NpcDialogueGraph graph, int next, BlockTalk358.Where where, CallbackInfo ci) {
+        BlueLineTarget459.recordAfterCutsceneNoTarget(
+                player, graph, next, BlueLineTarget459.isNoEventTarget());
+    }
+
+    @Redirect(method = "resumeCutscenes(Ljava/util/List;)V",
+            at = @At(value = "INVOKE",
+                    target = "Ldev/settledlands/npc/BlockTrigger351;resume(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;ILdev/settledlands/npc/BlockTalk358$Where;)V"),
+            remap = false)
+    private static void settledlands$resumeCutsceneWithFlag459(ServerPlayer player,
+            NpcDialogueGraph graph, int next, BlockTalk358.Where where) {
+        boolean noEventTarget = BlueLineTarget459.consumeAfterCutsceneNoTarget(player, graph, next);
+        BlueLineTarget459.pushNoEventTarget(noEventTarget);
+        try {
+            BlockTrigger351.resume(player, graph, next, where);
+        } finally {
+            BlueLineTarget459.popNoEventTarget();
+        }
+    }
 }

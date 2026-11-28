@@ -6,7 +6,9 @@ import dev.settledlands.trial.TrialGraph446;
 import dev.settledlands.trial.TrialSpawnerBridge446;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -29,6 +31,14 @@ public final class BlueLineTarget459 {
 
     private static final ThreadLocal<Deque<Boolean>> NO_EVENT_TARGET_STACK = new ThreadLocal<>();
     private static final ThreadLocal<Deque<ServerPlayer[]>> RESOLVED_PLAYER_STACK = new ThreadLocal<>();
+    private static final int MAX_PENDING_AFTER_CUTSCENE = 256;
+    private static final Map<String, Boolean> PENDING_AFTER_CUTSCENE_NO_TARGET =
+            new LinkedHashMap<String, Boolean>(64) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_PENDING_AFTER_CUTSCENE;
+                }
+            };
 
     private static final Predicate<Entity> ALIVE_NON_SPECTATOR = new Predicate<Entity>() {
         @Override
@@ -61,6 +71,42 @@ public final class BlueLineTarget459 {
     public static boolean isNoEventTarget() {
         Deque<Boolean> st = NO_EVENT_TARGET_STACK.get();
         return st != null && !st.isEmpty() && Boolean.TRUE.equals(st.peek());
+    }
+
+    // ---- Deferred block cutscene resumption context (RadiusPass354.afterCutscene -> resumeCutscenes) ----
+
+    private static String afterCutsceneKey(ServerPlayer player, NpcDialogueGraph graph, int nextId) {
+        StringBuilder sb = new StringBuilder(64);
+        sb.append(player.getUUID());
+        sb.append(':');
+        sb.append(System.identityHashCode(graph));
+        sb.append(':');
+        sb.append(nextId);
+        return sb.toString();
+    }
+
+    public static void recordAfterCutsceneNoTarget(ServerPlayer player, NpcDialogueGraph graph,
+            int nextId, boolean noEventTarget) {
+        if (player == null || player.getUUID() == null || graph == null || nextId < 0) return;
+        String key = afterCutsceneKey(player, graph, nextId);
+        synchronized (PENDING_AFTER_CUTSCENE_NO_TARGET) {
+            if (noEventTarget) {
+                PENDING_AFTER_CUTSCENE_NO_TARGET.put(key, Boolean.TRUE);
+            } else {
+                PENDING_AFTER_CUTSCENE_NO_TARGET.remove(key);
+            }
+        }
+    }
+
+    public static boolean consumeAfterCutsceneNoTarget(ServerPlayer player, NpcDialogueGraph graph,
+            int nextId) {
+        if (player == null || player.getUUID() == null || graph == null || nextId < 0) {
+            return false;
+        }
+        String key = afterCutsceneKey(player, graph, nextId);
+        synchronized (PENDING_AFTER_CUTSCENE_NO_TARGET) {
+            return Boolean.TRUE.equals(PENDING_AFTER_CUTSCENE_NO_TARGET.remove(key));
+        }
     }
 
     // ---- Resolved recipient handoff between GuideDialogue.resolveExecutionTarget and trigger*Chain ----

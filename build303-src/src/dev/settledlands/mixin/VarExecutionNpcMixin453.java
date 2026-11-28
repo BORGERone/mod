@@ -6,6 +6,7 @@ import dev.settledlands.npc.GraphRanges450;
 import dev.settledlands.npc.GuideDialogue;
 import dev.settledlands.npc.GuideNpc;
 import dev.settledlands.npc.NpcDialogueGraph;
+import dev.settledlands.npc.NpcProfile;
 import dev.settledlands.npc.VarScopeStore453;
 import dev.settledlands.npc.VarScopeStore453.NpcResolveFrame;
 import java.util.Deque;
@@ -42,6 +43,8 @@ public abstract class VarExecutionNpcMixin453 {
     private static final ThreadLocal<NpcDialogueGraph.Node> PEEK_IF_NODE = new ThreadLocal<>();
     @Unique
     private static final ThreadLocal<NpcDialogueGraph.Node> EXEC_TRIGGER_NODE = new ThreadLocal<>();
+    @Unique
+    private static final ThreadLocal<NpcDialogueGraph.Node> SEND_LINE_NODE = new ThreadLocal<>();
 
     @Shadow
     private static boolean evalCondition(int actual, int op, int target) {
@@ -57,6 +60,12 @@ public abstract class VarExecutionNpcMixin453 {
     @Shadow
     private static void runNodeAction(ServerPlayer player, Entity entity, GuideNpc npc,
             int relation, String action) {
+        throw new AssertionError();
+    }
+
+    @Shadow
+    private static String fill(String s, ServerPlayer player, GuideDialogue.Session session,
+            NpcProfile profile) {
         throw new AssertionError();
     }
 
@@ -268,16 +277,49 @@ public abstract class VarExecutionNpcMixin453 {
             at = @At("HEAD"), remap = false, require = 0)
     private static void settledlands457$enterSendGraphVars(ServerPlayer player,
             GuideDialogue.Session session, GuideNpc npc, CallbackInfo ci) {
+        SEND_LINE_NODE.remove();
         MinecraftServer srv = player != null ? player.getServer()
                 : (npc != null && npc.level() != null ? npc.level().getServer() : null);
         NpcDialogueGraph graph = npc != null && npc.profile() != null ? npc.profile().dialogueGraph : null;
         VarScopeStore453.pushTextContext(srv, player, npc, null, graph, null);
     }
 
+    @Redirect(method = "sendGraph(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/GuideNpc;)V",
+            at = @At(value = "INVOKE",
+                    target = "Ldev/settledlands/npc/NpcDialogueGraph;get(I)Ldev/settledlands/npc/NpcDialogueGraph$Node;"),
+            remap = false, require = 0)
+    private static NpcDialogueGraph.Node settledlands457$trackSendGraphNode(
+            NpcDialogueGraph graph, int id) {
+        NpcDialogueGraph.Node n = graph == null ? null : graph.get(id);
+        VarScopeStore453.TextVarContext ctx = VarScopeStore453.peekTextContext();
+        if (ctx != null && n != null) {
+            ctx.node = n;
+            if (n.type == NpcDialogueGraph.LINE && n.special == 0) {
+                SEND_LINE_NODE.set(n);
+            }
+        }
+        return n;
+    }
+
+    @Redirect(method = "sendGraph(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/GuideNpc;)V",
+            at = @At(value = "INVOKE",
+                    target = "Ldev/settledlands/npc/GuideDialogue;fill(Ljava/lang/String;Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/NpcProfile;)Ljava/lang/String;"),
+            remap = false, require = 0)
+    private static String settledlands457$restoreLineNodeForFill(String s, ServerPlayer player,
+            GuideDialogue.Session session, NpcProfile profile) {
+        VarScopeStore453.TextVarContext ctx = VarScopeStore453.peekTextContext();
+        NpcDialogueGraph.Node lineNode = SEND_LINE_NODE.get();
+        if (ctx != null && lineNode != null) {
+            ctx.node = lineNode;
+        }
+        return fill(s, player, session, profile);
+    }
+
     @Inject(method = "sendGraph(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/GuideNpc;)V",
             at = @At("RETURN"), remap = false, require = 0)
     private static void settledlands457$exitSendGraphVars(ServerPlayer player,
             GuideDialogue.Session session, GuideNpc npc, CallbackInfo ci) {
+        SEND_LINE_NODE.remove();
         VarScopeStore453.popTextContext();
     }
 

@@ -193,6 +193,15 @@ public class Probe459 {
         VarScopeStore453.popBlockWalkFrame();
         check(VarScopeStore453.peekBlockWalkFrame() == null, "VarScopeStore453 popBlockWalkFrame clears stack");
 
+        // 5. TextVarContext.node mutability + afterCutscene tracking null-safety
+        VarScopeStore453.TextVarContext tctx = new VarScopeStore453.TextVarContext(
+                null, null, null, null, g, lPlain);
+        tctx.node = lBtn;
+        check(tctx.node == lBtn, "TextVarContext.node mutable for sendGraph LINE tracking");
+        BlueLineTarget459.recordAfterCutsceneNoTarget(null, g, 1, true);
+        check(!BlueLineTarget459.consumeAfterCutsceneNoTarget(null, g, 1),
+                "afterCutscene tracker safe with null player");
+
         System.out.println("BUILD459_OK=true CHECKS=" + checks);
     }
 }
@@ -273,18 +282,26 @@ def verify_mixin_targets_and_redirects(jar_path: pathlib.Path, errors: list[str]
             "triggerCheckChain(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;Ldev/settledlands/npc/NpcDialogueGraph$Node;)V",
             "triggerDamageChain(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;Ldev/settledlands/npc/NpcDialogueGraph$Node;Z)V",
             "resolveExecutionTarget(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/Entity;Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/NpcDialogueGraph;ILjava/util/Set;)I",
+            "sendGraph(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/GuideNpc;)V",
+            "fill(Ljava/lang/String;Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/NpcProfile;)Ljava/lang/String;",
+        },
+        "dev/settledlands/npc/NpcDialogueGraph": {
+            "get(I)Ldev/settledlands/npc/NpcDialogueGraph$Node;",
         },
         "dev/settledlands/npc/RadiusPass354": {
             "timerEvents(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;)V",
             "timeEvents(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;)V",
             "check(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;J)V",
             "nearestPlayer(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;DLjava/util/List;)Lnet/minecraft/server/level/ServerPlayer;",
+            "afterCutscene(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;ILdev/settledlands/npc/BlockTalk358$Where;)V",
+            "resumeCutscenes(Ljava/util/List;)V",
         },
         "dev/settledlands/npc/BlockTrigger351": {
             "walk(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;ILjava/util/Set;Ldev/settledlands/npc/BlockTalk358$Where;[Z)I",
             "say(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;Ldev/settledlands/npc/NpcDialogueGraph$Node;)V",
             "fireTriggers(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;Ldev/settledlands/npc/NpcDialogueGraph$Node;Ljava/util/Set;)V",
             "playCutscene(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;Ldev/settledlands/npc/NpcDialogueGraph$Node;Ldev/settledlands/npc/BlockTalk358$Where;)Z",
+            "resume(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;ILdev/settledlands/npc/BlockTalk358$Where;)V",
         },
     }
     with zipfile.ZipFile(jar_path) as zf:
