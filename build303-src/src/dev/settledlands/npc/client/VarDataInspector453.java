@@ -493,9 +493,10 @@ public final class VarDataInspector453 {
                     blueSrc.id, vn).getString();
             host.settledlands$label453(txt, x, y);
             y += 12;
-            String tokenHint = (blueSrc.pointsName != null && !blueSrc.pointsName.isBlank())
-                    ? ("%" + blueSrc.pointsName + "%, %var%")
-                    : "%var%";
+        String tokenHint = (blueSrc.pointsName != null && !blueSrc.pointsName.isBlank()
+                && !"var".equals(blueSrc.pointsName))
+                ? ("%" + blueSrc.pointsName + "%, %var%")
+                : "%var%";
             host.settledlands$label453(tokenHint, x, y);
             y += 12;
             Button unlink = host.settledlands$button453("gui.settledlands.var453.btn_unlink_blue",

@@ -140,6 +140,7 @@ public final class NpcCommonDialogue335 {
             addId(referenced, node.next);
             addId(referenced, node.falseNext);
             addId(referenced, node.varInputNode);
+            addId(referenced, VarDataNode453.entityInput(node));
             addIds(referenced, node.choices);
             addIds(referenced, node.triggers);
             addIds(referenced, node.randomBranches);
@@ -169,6 +170,8 @@ public final class NpcCommonDialogue335 {
             if (node.next >= 0) queue.add(node.next);
             if (node.falseNext >= 0) queue.add(node.falseNext);
             if (node.varInputNode >= 0) queue.add(node.varInputNode);
+            int blueIn = VarDataNode453.entityInput(node);
+            if (blueIn >= 0) queue.add(blueIn);
             enqueue(queue, node.choices);
             enqueue(queue, node.triggers);
             enqueue(queue, node.randomBranches);
@@ -222,6 +225,13 @@ public final class NpcCommonDialogue335 {
             copy.next = mapped(remap, copy.next);
             copy.falseNext = mapped(remap, copy.falseNext);
             copy.varInputNode = mapped(remap, copy.varInputNode);
+            if (copy.type == NpcDialogueGraph.IF || copy.type == NpcDialogueGraph.VARIABLE
+                    || VarDataNode453.isVarDataNode(copy)) {
+                int blueIn = VarDataNode453.entityInput(copy);
+                if (blueIn >= 0) {
+                    VarDataNode453.setEntityInput(copy, mapped(remap, blueIn));
+                }
+            }
             remapAll(remap, copy.choices);
             remapAll(remap, copy.triggers);
             remapAll(remap, copy.randomBranches);

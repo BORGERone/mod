@@ -360,7 +360,17 @@ public final class NpcGraphClipboard318 {
         node.next = link(row, "next", moved, -1);
         node.falseNext = link(row, "falseNext", moved, -1);
         node.varInputNode = link(row, "varInputNode", moved, -1);
-        VarDataNode453.setEntityInput(node, link(row, "entityInput453", moved, -1));
+        int blueInput = link(row, "entityInput453", moved, -1);
+        Object raw = node;
+        if (raw instanceof VarDataNode453.EntityInputHost host) {
+            boolean dualInput = node.type == NpcDialogueGraph.IF
+                    || node.type == NpcDialogueGraph.VARIABLE
+                    || VarDataNode453.isVarDataNode(node);
+            host.settledlands$setEntityInput453(dualInput ? blueInput : -1);
+        }
+        if (blueInput >= 0) {
+            VarDataNode453.setEntityInput(node, blueInput);
+        }
         // The three link lists are final on the node, so they are refilled in place.
         refill(row, "choices", moved, node.choices);
         refill(row, "randomBranches", moved, node.randomBranches);

@@ -33,7 +33,13 @@ public abstract class VarNodeEntityInputMixin453 implements VarDataNode453.Entit
             at = @At("RETURN"), remap = false)
     private void settledlands$copyEntityInput453(CallbackInfoReturnable<NpcDialogueGraph.Node> cir) {
         NpcDialogueGraph.Node copy = cir.getReturnValue();
-        if (copy != null) {
+        if (copy == null) return;
+        Object raw = copy;
+        if (raw instanceof VarDataNode453.EntityInputHost host) {
+            // Preserve the dedicated entityInput453 slot independently of varInputNode so
+            // LINE / BUTTON / TRIGGER / CUTSCENE never have copy.varInputNode wiped by -1.
+            host.settledlands$setEntityInput453(this.settledlands$entityInput453);
+        } else if (this.settledlands$entityInput453 >= 0) {
             VarDataNode453.setEntityInput(copy, this.settledlands$entityInput453);
         }
     }
