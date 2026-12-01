@@ -983,17 +983,20 @@ public final class TrialModule447 {
     }
 
     public static TrialConfig446 compileConfig(NpcDialogueGraph graph) {
-        TrialConfig446 cfg = TrialConfig446.defaults();
         NpcDialogueGraph.Node hub = TrialGraph446.trialNode(graph);
-        if (hub == null) return cfg;
+        if (hub == null) return TrialConfig446.defaults();
 
         // Preserve any legacy command strings and existing pool fallback attached to the hub.
         TrialConfig446 legacy = null;
         if (hub.action != null && !hub.action.isBlank()) {
             legacy = TrialConfig446.fromJson(hub.action);
-            cfg.onWaveClearCommands = legacy.onWaveClearCommands;
-            cfg.onDestroyCommands = legacy.onDestroyCommands;
         }
+        // Build 463: seed from the hub's last effective config instead of fresh defaults. Connected
+        // modules still override their own slot below, but a disconnected / absent module now keeps
+        // its previous value. Previously a missing timing module silently reset cooldownTicks to the
+        // 36000-tick default, so a spawner set to a 4-tick cooldown never started a new wave after the
+        // first one was cleared (wave-clear / pool-signal recompiled the hub back to 36000).
+        TrialConfig446 cfg = legacy != null ? legacy.copy() : TrialConfig446.defaults();
         if (hub.varOp == 0 && !hasAnyModule(graph) && legacy != null) {
             // Un-migrated single-node Build 446 graph
             return legacy;

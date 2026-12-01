@@ -1,0 +1,1 @@
+8534df0ca015fb6027eca0aa754b5fa9831a4dd5edba16e9d0eccc01357f873d  settledlands-0.8.0-build463-trial-cooldown-preserve.jar
