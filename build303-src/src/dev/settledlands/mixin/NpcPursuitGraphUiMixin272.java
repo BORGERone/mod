@@ -63,6 +63,9 @@ public abstract class NpcPursuitGraphUiMixin272 {
     private void settledlands$createPursuitNode(double mouseX, double mouseY, int button,
             CallbackInfoReturnable<Boolean> cir) {
         if (button != 0 || !PursuitGraphNode272.isOpenForCreation(contextMenu)) return;
+        // Build 462: block/door/chest/trial palettes own their compact rows; a compact row can
+        // collide with PURSUIT_ROW (16) through the stock rowAt, so stand down for those editors.
+        if (!PursuitGraphNode272.creationAllowed(((NpcDialogueGraphScreen) (Object) this).entityId())) return;
         int row = PursuitGraphNode272.rowAt(contextMenu, mouseX, mouseY);
         String action = PursuitGraphNode272.actionForMenuRow(row);
         if (action == null) return;

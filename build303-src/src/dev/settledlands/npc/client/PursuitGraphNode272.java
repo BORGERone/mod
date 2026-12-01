@@ -2,6 +2,7 @@ package dev.settledlands.npc.client;
 
 import dev.settledlands.chest.ChestGraph396;
 import dev.settledlands.door.DoorGraph382;
+import dev.settledlands.npc.BlockTrigger351;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
 import dev.settledlands.npc.VarDataNode453;
@@ -175,6 +176,25 @@ public final class PursuitGraphNode272 {
         return START_NPC + PARAM_SEPARATOR + number(DEFAULT_KEEP_DISTANCE)
                 + PARAM_SEPARATOR + number(DEFAULT_CATCH_UP_DISTANCE)
                 + PARAM_SEPARATOR + number(DEFAULT_CATCH_UP_BOOST);
+    }
+
+    /**
+     * Build 462: a pursuit node may only be created from an NPC graph's context menu.
+     *
+     * <p>The block, door, chest and trial-spawner editors reuse the same screen and the same
+     * {@link NpcGraphContextMenu}, but paint their own compact palette ({@code BlockMenu363}).
+     * The stock {@code rowAt} reads {@code scrollRow + localRow}, so a compact palette row can
+     * land on {@link #PURSUIT_ROW} (16): in the trial-spawner editor Build 461 appended the
+     * «Создать блок» row, pushing «Переменная» to compact row 16, and the pursuit creation hook
+     * (which runs before the palette hooks) turned every «Переменная» click into a pursuit node.
+     * Pursuit does not belong to any block-family palette, so its creation hook asks this guard
+     * and stands down for those editors, letting the palette create the row's real node.</p>
+     */
+    public static boolean creationAllowed(int entityId) {
+        return !BlockTrigger351.isBlockEditorId(entityId)
+                && !DoorGraph382.isDoorEditorId(entityId)
+                && !ChestGraph396.isChestEditorId(entityId)
+                && !TrialGraph446.isTrialEditorId(entityId);
     }
 
     /** "1.6" - one decimal, Locale.ROOT, the same shape the server parses. */
