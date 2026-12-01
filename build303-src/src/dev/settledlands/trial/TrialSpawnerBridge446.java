@@ -47,6 +47,7 @@ public final class TrialSpawnerBridge446 {
     private static Method mCfgToJson;
 
     private static Field fConfig;
+    private static Field fCfgCooldownTicks;
     private static Field fActive;
     private static Field fCooldownUntil;
     private static Field fNextSpawnAt;
@@ -110,6 +111,7 @@ public final class TrialSpawnerBridge446 {
             mStartWave.setAccessible(true);
 
             fConfig = field(beClass, "config");
+            fCfgCooldownTicks = field(cfgClass, "cooldownTicks");
             fActive = field(beClass, "active");
             fCooldownUntil = field(beClass, "cooldownUntil");
             fNextSpawnAt = field(beClass, "nextSpawnAt");
@@ -137,6 +139,24 @@ public final class TrialSpawnerBridge446 {
 
     /** Reads {@code BlockEntity#getBlockPos()} via cached reflection to keep invoke_kind clean. */
     private static volatile Method mBeGetBlockPos;
+
+    /** Reads {@code BlockEntity#getLevel()} via cached reflection to keep invoke_kind clean. */
+    private static volatile Method mBeGetLevel;
+
+    private static Level readLevel(Object blockEntity) {
+        if (blockEntity == null) return null;
+        try {
+            Method m = mBeGetLevel;
+            if (m == null) {
+                m = blockEntity.getClass().getMethod("getLevel");
+                mBeGetLevel = m;
+            }
+            Object res = m.invoke(blockEntity);
+            return res instanceof Level lvl ? lvl : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     public static BlockPos readBlockPos(Object blockEntity) {
         if (blockEntity == null) return null;
@@ -200,12 +220,56 @@ public final class TrialSpawnerBridge446 {
             Object cfg = mCfgFromJson.invoke(null, resolved);
             if (cfg == null) return false;
             mApplyConfig.invoke(be, cfg);
+            clampCooldownToConfig(be);
             be.setChanged();
             BlockState state = level.getBlockState(pos);
             if (state != null) level.sendBlockUpdated(pos, state, state, 3);
             return true;
         } catch (Throwable failure) {
             warn("applyConfigJson failed: " + failure);
+            return false;
+        }
+    }
+
+    /**
+     * Build 464: pure cooldown clamp. The remaining cooldown must never exceed the configured
+     * {@code cooldownTicks}. A stale {@code cooldownUntil} persisted by an older (buggy) build —
+     * e.g. {@code now + 36000} from a wave cleared while the timing module was clobbered to the
+     * default — would otherwise block new waves for up to 30 minutes even after the config is fixed.
+     * Only ever shortens a pending cooldown; an expired or already-short cooldown is unchanged.
+     */
+    public static long clampCooldownValue(long currentUntil, long now, int cooldownTicks) {
+        long maxUntil = now + Math.max(0, cooldownTicks);
+        return Math.min(currentUntil, maxUntil);
+    }
+
+    /**
+     * Build 464: repairs a stale persisted {@code cooldownUntil} on a live Trial Tuner spawner so it
+     * never exceeds {@code now + config.cooldownTicks}. Safe no-op when the spawner is mid-wave, the
+     * cooldown already expired, or Trial Tuner is absent. Called after every config application and
+     * from the spawner tick, so a world loaded with a stale cooldown recovers on its own.
+     */
+    public static boolean clampCooldownToConfig(Object be) {
+        if (!(be instanceof BlockEntity blockEntity) || !isTrialSpawnerBe(be)) return false;
+        if (fActive == null || fCooldownUntil == null || fConfig == null || fCfgCooldownTicks == null) {
+            return false;
+        }
+        try {
+            if (fActive.getBoolean(be)) return false;
+            long current = fCooldownUntil.getLong(be);
+            if (current <= 0L) return false;
+            if (!(readLevel(blockEntity) instanceof ServerLevel sl)) return false;
+            long now = sl.getGameTime();
+            if (current <= now) return false;
+            Object cfg = fConfig.get(be);
+            if (cfg == null) return false;
+            int cooldownTicks = fCfgCooldownTicks.getInt(cfg);
+            long clamped = clampCooldownValue(current, now, cooldownTicks);
+            if (clamped == current) return false;
+            fCooldownUntil.setLong(be, clamped);
+            blockEntity.setChanged();
+            return true;
+        } catch (Throwable ignored) {
             return false;
         }
     }
