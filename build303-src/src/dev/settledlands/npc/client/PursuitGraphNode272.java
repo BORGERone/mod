@@ -1144,7 +1144,7 @@ public final class PursuitGraphNode272 {
         }
         if (VarDataNode453.isVarDataNode(from)) {
             String vn = (from.pointsName != null && !from.pointsName.isBlank())
-                    ? from.pointsName : String.valueOf(from.varValue);
+                    ? from.pointsName : VarDataNode453.displayValueForNode(from);
             return Component.translatable(VarDataNode453.TITLE_KEY).getString()
                     + " #" + from.id + " (" + vn + ")";
         }

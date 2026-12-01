@@ -30,17 +30,28 @@ public final class VarDataNode453 {
     /** Default action marker for a newly created Variable node. */
     public static final String DEFAULT_ACTION = ACTION_PREFIX + "0";
 
-    /** Row index in the NPC/common context menu (17 Teleport, 18 Trial Control, 19 Variable). */
+    /** Row index in the NPC/common context menu (17 Teleport, 18 Trial Control, 19 Variable, 20 Create Block). */
     public static final int MENU_ROW = 19;
 
-    /** Total rows in the NPC/common context menu once Variable (19) joins. */
-    public static final int NPC_MENU_ITEMS = 20;
+    /** Total rows in the NPC/common context menu once Variable (19) and Create Block (20) join. */
+    public static final int NPC_MENU_ITEMS = 21;
 
     /** Visible rows in the NPC/common context menu window. */
     public static final int NPC_VISIBLE_ROWS = 5;
 
-    /** Maximum {@code scrollRow} in the NPC/common context menu ({@code 20 - 5 = 15}). */
+    /** Maximum {@code scrollRow} in the NPC/common context menu ({@code 21 - 5 = 16}). */
     public static final int NPC_MAX_SCROLL = NPC_MENU_ITEMS - NPC_VISIBLE_ROWS;
+
+    /** Marker prefix stored inside {@link NpcDialogueGraph.Node#text} for string/template variable literals. */
+    public static final String TEXT_VAL_PREFIX = "tv461:";
+
+    /** Maximum length of text/template literal stored inside {@code node.text} (safe below 240-char validation cap). */
+    public static final int MAX_TEXT_VALUE_LEN = 220;
+
+    /** Blue input handling modes stored via {@code |bm=...} inside {@link VarDataNode453} action. */
+    public static final int BLUE_MODE_AUTO = 0;
+    public static final int BLUE_MODE_CAPTURE = 1;
+    public static final int BLUE_MODE_OWNER = 2;
 
     /** Distinct warm orange variable-value accent. */
     public static final int ACCENT_COLOR = -290244; // 0xFFFB923C
@@ -147,6 +158,154 @@ public final class VarDataNode453 {
     /** True when {@code node} can feed a blue input pin (body source OR Variable data node). */
     public static boolean isBlueCapableSource(NpcDialogueGraph.Node node) {
         return isBlueSourceNode(node) || isVarDataNode(node);
+    }
+
+    // ---- Text / template literal support on node.text (Build 461) ----
+
+    public static boolean hasTextValue(NpcDialogueGraph.Node node) {
+        return node != null && node.text != null && node.text.startsWith(TEXT_VAL_PREFIX);
+    }
+
+    public static String readTextValue(NpcDialogueGraph.Node node) {
+        if (!hasTextValue(node)) return "";
+        return node.text.substring(TEXT_VAL_PREFIX.length());
+    }
+
+    public static void writeTextValue(NpcDialogueGraph.Node node, String rawValue) {
+        if (node == null) return;
+        String v = rawValue == null ? "" : rawValue;
+        if (v.length() > MAX_TEXT_VALUE_LEN) {
+            v = v.substring(0, MAX_TEXT_VALUE_LEN);
+        }
+        node.text = TEXT_VAL_PREFIX + v;
+    }
+
+    public static void clearTextValue(NpcDialogueGraph.Node node) {
+        if (hasTextValue(node)) {
+            node.text = "";
+        }
+    }
+
+    /**
+     * Parses canonical 32-bit decimal integers while intentionally keeping leading-zero strings
+     * (like {@code "0042"}), {@code "+5"}, {@code "-0"}, and out-of-range numbers as text ({@code null}).
+     */
+    public static Integer tryParseInt(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.isEmpty() || !s.equals(raw)) return null;
+        if ("0".equals(s)) return 0;
+        if ("-0".equals(s) || "+".equals(s)) return null;
+        int start = 0;
+        if (s.charAt(0) == '-') {
+            if (s.length() == 1) return null;
+            start = 1;
+        } else if (s.charAt(0) == '+') {
+            return null;
+        }
+        if (s.charAt(start) == '0') return null;
+        for (int i = start; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') return null;
+        }
+        try {
+            long val = Long.parseLong(s);
+            if (val < Integer.MIN_VALUE || val > Integer.MAX_VALUE) return null;
+            return (int) val;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    /** Display value stored directly inside a node's literal field (text or integer). */
+    public static String displayValueForNode(NpcDialogueGraph.Node node) {
+        if (node == null) return "0";
+        if (hasTextValue(node)) return readTextValue(node);
+        return String.valueOf(node.varValue);
+    }
+
+    /** True if text contains any {@code %token%} placeholder. */
+    public static boolean containsPlaceholder(String text) {
+        if (text == null) return false;
+        int first = text.indexOf('%');
+        if (first < 0) return false;
+        int second = text.indexOf('%', first + 1);
+        return second > first + 1;
+    }
+
+    /** True if text references an entity/player target placeholder for reactive blue capture. */
+    public static boolean containsEntityToken(String text) {
+        if (text == null || text.indexOf('%') < 0) return false;
+        String lower = text.toLowerCase(Locale.ROOT);
+        return lower.contains("%target%") || lower.contains("%target_uuid%")
+                || lower.contains("%target_kind%") || lower.contains("%player%")
+                || lower.contains("%entity%");
+    }
+
+    // ---- Blue wire capture mode stored inside VarDataNode453.action (|bm=auto|capture|owner) ----
+
+    public static int blueModeOf(NpcDialogueGraph.Node node) {
+        if (!isVarDataNode(node) || node.action == null) return BLUE_MODE_AUTO;
+        String lower = node.action.toLowerCase(Locale.ROOT);
+        if (lower.contains("|bm=capture")) return BLUE_MODE_CAPTURE;
+        if (lower.contains("|bm=owner")) return BLUE_MODE_OWNER;
+        return BLUE_MODE_AUTO;
+    }
+
+    public static void setBlueMode(NpcDialogueGraph.Node node, int mode) {
+        if (node == null) return;
+        int clamped = (mode == BLUE_MODE_CAPTURE || mode == BLUE_MODE_OWNER) ? mode : BLUE_MODE_AUTO;
+        String base = DEFAULT_ACTION;
+        String oldAction = node.action;
+        if (oldAction != null && !oldAction.isBlank()) {
+            String trimmed = oldAction.trim();
+            int idx = trimmed.toLowerCase(Locale.ROOT).indexOf("|bm=");
+            if (idx >= 0) {
+                int nextBar = trimmed.indexOf('|', idx + 1);
+                base = trimmed.substring(0, idx) + (nextBar >= 0 ? trimmed.substring(nextBar) : "");
+            } else {
+                base = trimmed;
+            }
+            if (!isVarDataAction(base)) {
+                base = DEFAULT_ACTION;
+            }
+        }
+        if (clamped == BLUE_MODE_CAPTURE) {
+            node.action = base + "|bm=capture";
+        } else if (clamped == BLUE_MODE_OWNER) {
+            node.action = base + "|bm=owner";
+        } else {
+            node.action = base;
+        }
+    }
+
+    public static int cycleBlueMode(NpcDialogueGraph.Node node) {
+        int next = (blueModeOf(node) + 1) % 3;
+        setBlueMode(node, next);
+        return next;
+    }
+
+    public static String blueModeLabelKey(int mode) {
+        return switch (mode) {
+            case BLUE_MODE_CAPTURE -> "gui.settledlands.var453.bm_capture";
+            case BLUE_MODE_OWNER -> "gui.settledlands.var453.bm_owner";
+            default -> "gui.settledlands.var453.bm_auto";
+        };
+    }
+
+    /** Compares strings across all 6 stock {@code GuideDialogue.evalCondition} opcodes. */
+    public static boolean compareText(String actual, int op, String target) {
+        String a = actual == null ? "" : actual;
+        String b = target == null ? "" : target;
+        return switch (op) {
+            case 0 -> a.equals(b);
+            case 1 -> !a.equals(b);
+            case 2 -> a.compareTo(b) >= 0;
+            case 3 -> a.compareTo(b) > 0;
+            case 4 -> a.compareTo(b) <= 0;
+            case 5 -> a.compareTo(b) < 0;
+            default -> a.equals(b);
+        };
     }
 
     public static void applyDefaults(NpcDialogueGraph.Node node) {

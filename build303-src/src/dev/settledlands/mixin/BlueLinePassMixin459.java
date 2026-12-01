@@ -5,9 +5,12 @@ import dev.settledlands.npc.BlockTrigger351;
 import dev.settledlands.npc.BlueLineTarget459;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.RadiusPass354;
+import dev.settledlands.npc.VarScopeStore453;
 import java.util.List;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -32,10 +35,18 @@ public abstract class BlueLinePassMixin459 {
     private static final ThreadLocal<NpcDialogueGraph> TIME_GRAPH = new ThreadLocal<>();
     @Unique
     private static final ThreadLocal<Boolean> CHECK_NON_PLAYER = new ThreadLocal<>();
+    @Unique
+    private static final ThreadLocal<Entity> CHECK_HIT_ENTITY = new ThreadLocal<>();
 
     @Shadow
     private static ServerPlayer nearestPlayer(ServerLevel level, RadiusPass354.Spot block,
             double range, List players) {
+        throw new AssertionError();
+    }
+
+    @Shadow
+    private static Entity findTarget(ServerLevel level, RadiusPass354.Spot block,
+            int kind, int radius, java.util.Map cooldowns, long now, long cooldown) {
         throw new AssertionError();
     }
 
@@ -137,6 +148,19 @@ public abstract class BlueLinePassMixin459 {
             RadiusPass354.Spot spot, NpcDialogueGraph graph, List players, long now,
             CallbackInfo ci) {
         CHECK_NON_PLAYER.remove();
+        CHECK_HIT_ENTITY.remove();
+    }
+
+    @Redirect(method = "check(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;J)V",
+            at = @At(value = "INVOKE",
+                    target = "Ldev/settledlands/npc/RadiusPass354;findTarget(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;IILjava/util/Map;JJ)Lnet/minecraft/world/entity/Entity;"),
+            remap = false)
+    private static Entity settledlands461$captureRadiusTarget(ServerLevel level,
+            RadiusPass354.Spot spot, int kind, int radius, java.util.Map cooldowns,
+            long now, long cooldown) {
+        Entity hit = findTarget(level, spot, kind, radius, cooldowns, now, cooldown);
+        CHECK_HIT_ENTITY.set(hit);
+        return hit;
     }
 
     @Redirect(method = "check(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;J)V",
@@ -157,10 +181,21 @@ public abstract class BlueLinePassMixin459 {
             NpcDialogueGraph graph, NpcDialogueGraph.Node node, BlockTalk358.Where where) {
         boolean nonPlayer = Boolean.TRUE.equals(CHECK_NON_PLAYER.get());
         CHECK_NON_PLAYER.remove();
+        Entity hit = CHECK_HIT_ENTITY.get();
+        CHECK_HIT_ENTITY.remove();
+        if (hit == null) hit = player;
         BlueLineTarget459.pushNoEventTarget(nonPlayer);
+        VarScopeStore453.pushCaptureFrame();
         try {
+            if (hit != null && node != null) {
+                VarScopeStore453.recordCapturedEntity(node.id, hit);
+                MinecraftServer srv = where != null && where.level() != null
+                        ? where.level().getServer() : (player != null ? player.getServer() : null);
+                VarScopeStore453.captureFromSourceEvent(srv, null, where, graph, node.id, hit);
+            }
             return BlockTrigger351.fire(player, graph, node, where);
         } finally {
+            VarScopeStore453.popCaptureFrame();
             BlueLineTarget459.popNoEventTarget();
         }
     }
@@ -171,6 +206,7 @@ public abstract class BlueLinePassMixin459 {
             RadiusPass354.Spot spot, NpcDialogueGraph graph, List players, long now,
             CallbackInfo ci) {
         CHECK_NON_PLAYER.remove();
+        CHECK_HIT_ENTITY.remove();
     }
 
     // ---- Deferred afterCutscene -> resumeCutscenes ----

@@ -51,6 +51,8 @@ public final class VarCatalogStore457 extends SavedData {
         public String name = "";
         public int scope = VarDataNode453.SCOPE_LOCAL;
         public int defaultValue = 0;
+        public boolean isText = false;
+        public String defaultText = "";
         public String ownerKey = "";
         public String ownerLabel = "";
         public String description = "";
@@ -62,6 +64,9 @@ public final class VarCatalogStore457 extends SavedData {
         public int scope = VarDataNode453.SCOPE_LOCAL;
         public int value = 0;
         public int defaultValue = 0;
+        public boolean isText = false;
+        public String textValue = "";
+        public String defaultText = "";
         public boolean hasLiveValue = false;
         public String ownerKey = "";
         public String ownerLabel = "";
@@ -92,7 +97,9 @@ public final class VarCatalogStore457 extends SavedData {
             SavedDef def = new SavedDef();
             def.name = clean;
             def.scope = clampScope(row.getInt("S"));
-            def.defaultValue = row.getInt("D");
+            def.isText = row.getBoolean("T");
+            def.defaultText = def.isText ? trimLen(row.getString("DT"), VarDataNode453.MAX_TEXT_VALUE_LEN) : "";
+            def.defaultValue = def.isText ? 0 : row.getInt("D");
             def.ownerKey = def.scope == VarDataNode453.SCOPE_LOCAL ? row.getString("OK") : "";
             def.ownerLabel = def.scope == VarDataNode453.SCOPE_LOCAL ? row.getString("OL") : "";
             def.description = trimLen(row.getString("Desc"), 128);
@@ -109,7 +116,12 @@ public final class VarCatalogStore457 extends SavedData {
             CompoundTag row = new CompoundTag();
             row.putString("N", def.name);
             row.putInt("S", def.scope);
-            row.putInt("D", def.defaultValue);
+            if (def.isText) {
+                row.putBoolean("T", true);
+                row.putString("DT", def.defaultText == null ? "" : def.defaultText);
+            } else {
+                row.putInt("D", def.defaultValue);
+            }
             if (!def.ownerKey.isEmpty()) row.putString("OK", def.ownerKey);
             if (!def.ownerLabel.isEmpty()) row.putString("OL", def.ownerLabel);
             if (!def.description.isEmpty()) row.putString("Desc", def.description);
@@ -244,20 +256,27 @@ public final class VarCatalogStore457 extends SavedData {
             int scope = clampScope(a);
             int val = b;
             boolean writeLive = (c & 1) != 0 || c == 0;
+            boolean isText = (c & 2) != 0;
             String cleanName = VarScopeStore453.cleanVarName(key);
             if (cleanName.isEmpty()) {
                 sendCatalogTo(player, entityId);
                 return;
             }
-            // Payload format in value: "<oldName>|<oldScope>|<oldOwnerKey>\n<description>" or plain oldName
+            // Payload format in value: "<oldName>|<oldScope>|<oldOwnerKey>\n<description>[\n<textValue>]"
             String oldName = "";
             int oldScope = scope;
             String oldOwnerKey = "";
             String desc = "";
+            String textVal = "";
             if (value != null && !value.isEmpty()) {
-                int nl = value.indexOf('\n');
-                String head = nl >= 0 ? value.substring(0, nl) : value;
-                if (nl >= 0) desc = trimLen(value.substring(nl + 1), 128);
+                String[] lines = value.split("\n", 3);
+                String head = lines.length >= 1 ? lines[0] : "";
+                if (lines.length >= 2) desc = trimLen(lines[1], 128);
+                if (lines.length >= 3) {
+                    textVal = lines[2].length() <= VarDataNode453.MAX_TEXT_VALUE_LEN
+                            ? lines[2]
+                            : lines[2].substring(0, VarDataNode453.MAX_TEXT_VALUE_LEN);
+                }
                 String[] parts = head.split("\\|", -1);
                 if (parts.length >= 1) oldName = VarScopeStore453.cleanVarName(parts[0]);
                 if (parts.length >= 2) {
@@ -281,7 +300,9 @@ public final class VarCatalogStore457 extends SavedData {
             SavedDef def = new SavedDef();
             def.name = cleanName;
             def.scope = scope;
-            def.defaultValue = val;
+            def.isText = isText;
+            def.defaultText = isText ? textVal : "";
+            def.defaultValue = isText ? 0 : val;
             def.ownerKey = ownerKey;
             def.ownerLabel = ownerLabel;
             def.description = desc;
@@ -291,7 +312,11 @@ public final class VarCatalogStore457 extends SavedData {
             }
 
             if (writeLive) {
-                writeLiveValue(server, player, ctx, cleanName, scope, val);
+                if (isText) {
+                    writeLiveTextValue(server, player, ctx, cleanName, scope, textVal);
+                } else {
+                    writeLiveValue(server, player, ctx, cleanName, scope, val);
+                }
             }
             sendCatalogTo(player, entityId);
             return;
@@ -324,10 +349,13 @@ public final class VarCatalogStore457 extends SavedData {
 
     private static void writeLiveValue(MinecraftServer server, ServerPlayer player, OwnerContext ctx,
             String cleanName, int scope, int value) {
+        VarScopeStore453 vs = VarScopeStore453.get(server);
         if (scope == VarDataNode453.SCOPE_SHARED) {
+            if (vs != null) vs.removeSharedString(cleanName);
             NpcPoints.get(server).set(VarScopeStore453.ZERO_UUID, cleanName, true, value);
         } else if (scope == VarDataNode453.SCOPE_PERSONAL) {
             if (player != null) {
+                if (vs != null) vs.removePersonalString(player.getUUID(), cleanName);
                 NpcPoints.get(server).set(player.getUUID(), cleanName, false, value);
             }
         } else if (ctx != null) {
@@ -337,9 +365,34 @@ public final class VarCatalogStore457 extends SavedData {
                     tag.putInt(cleanName, value);
                 }
             } else if (!ctx.scopeKey().isEmpty()) {
-                VarScopeStore453 vs = VarScopeStore453.get(server);
                 if (vs != null) {
                     vs.setScopedLocal(ctx.scopeKey(), cleanName, value);
+                }
+            }
+        }
+    }
+
+    private static void writeLiveTextValue(MinecraftServer server, ServerPlayer player, OwnerContext ctx,
+            String cleanName, int scope, String textValue) {
+        String safe = textValue == null ? "" : textValue;
+        VarScopeStore453 vs = VarScopeStore453.get(server);
+        if (scope == VarDataNode453.SCOPE_SHARED) {
+            if (vs != null) vs.setSharedString(cleanName, safe);
+            NpcPoints.get(server).set(VarScopeStore453.ZERO_UUID, cleanName, true, 0);
+        } else if (scope == VarDataNode453.SCOPE_PERSONAL) {
+            if (player != null) {
+                if (vs != null) vs.setPersonalString(player.getUUID(), cleanName, safe);
+                NpcPoints.get(server).set(player.getUUID(), cleanName, false, 0);
+            }
+        } else if (ctx != null) {
+            if (ctx.npc() != null) {
+                CompoundTag tag = VarScopeStore453.getOrCreateNpcLocalTag(ctx.npc(), true);
+                if (tag != null) {
+                    tag.putString(cleanName, safe);
+                }
+            } else if (!ctx.scopeKey().isEmpty()) {
+                if (vs != null) {
+                    vs.setScopedLocalString(ctx.scopeKey(), cleanName, safe);
                 }
             }
         }
@@ -356,6 +409,11 @@ public final class VarCatalogStore457 extends SavedData {
             }
         }
         VarScopeStore453 vs = VarScopeStore453.get(server);
+        if (scope == VarDataNode453.SCOPE_SHARED && vs != null) {
+            vs.removeSharedString(cleanName);
+        } else if (scope == VarDataNode453.SCOPE_PERSONAL && vs != null) {
+            vs.removePersonalStringAll(cleanName);
+        }
         if (scope == VarDataNode453.SCOPE_LOCAL) {
             String targetOwner = (ownerKey != null && !ownerKey.isEmpty()) ? ownerKey
                     : (ctx != null ? ctx.ownerKey() : "");
@@ -396,23 +454,68 @@ public final class VarCatalogStore457 extends SavedData {
             for (SavedDef def : catalogStore.defs.values()) {
                 if (def == null || def.name.isEmpty()) continue;
                 CatalogItem item = ensureItem(merged, def.name, def.scope, def.ownerKey, def.ownerLabel);
+                item.isText = def.isText;
+                item.defaultText = def.defaultText == null ? "" : def.defaultText;
                 item.defaultValue = def.defaultValue;
                 item.description = def.description;
                 item.definedInCatalog = true;
                 if (!item.hasLiveValue) {
-                    item.value = def.defaultValue;
+                    if (def.isText) {
+                        item.textValue = item.defaultText;
+                    } else {
+                        item.value = def.defaultValue;
+                    }
                 }
             }
         }
 
-        // 2. NpcPoints: shared + personal across all tracked players
+        // 2. NpcPoints + VarScopeStore453 string stores: shared + personal across all tracked players
+        if (scopeStore != null) {
+            for (Map.Entry<String, String> e : scopeStore.snapshotSharedStrings().entrySet()) {
+                String clean = VarScopeStore453.cleanVarName(e.getKey());
+                if (clean.isEmpty()) continue;
+                CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_SHARED, "", "");
+                item.isText = true;
+                item.textValue = e.getValue() != null ? e.getValue() : "";
+                item.value = 0;
+                item.hasLiveValue = true;
+            }
+            if (viewer != null) {
+                Map<UUID, Map<String, String>> persStr = scopeStore.snapshotPersonalStrings();
+                Map<String, String> viewerStr = persStr.get(viewer.getUUID());
+                if (viewerStr != null) {
+                    for (Map.Entry<String, String> e : viewerStr.entrySet()) {
+                        String clean = VarScopeStore453.cleanVarName(e.getKey());
+                        if (clean.isEmpty()) continue;
+                        CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_PERSONAL, "", "");
+                        item.isText = true;
+                        item.textValue = e.getValue() != null ? e.getValue() : "";
+                        item.value = 0;
+                        item.hasLiveValue = true;
+                    }
+                }
+                for (Map.Entry<UUID, Map<String, String>> pe : persStr.entrySet()) {
+                    if (viewer != null && pe.getKey().equals(viewer.getUUID())) continue;
+                    if (pe.getValue() == null) continue;
+                    for (String rawName : pe.getValue().keySet()) {
+                        String clean = VarScopeStore453.cleanVarName(rawName);
+                        if (clean.isEmpty()) continue;
+                        CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_PERSONAL, "", "");
+                        if (!item.hasLiveValue) item.isText = true;
+                    }
+                }
+            }
+        }
         if (points != null) {
             Map<String, Integer> shared = points.sharedPoints();
             if (shared != null) {
                 for (Map.Entry<String, Integer> e : shared.entrySet()) {
                     String clean = VarScopeStore453.cleanVarName(e.getKey());
                     if (clean.isEmpty()) continue;
+                    if (scopeStore != null && scopeStore.hasSharedString(clean)) continue;
                     CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_SHARED, "", "");
+                    item.isText = false;
+                    item.textValue = "";
                     item.value = e.getValue() != null ? e.getValue() : 0;
                     item.hasLiveValue = true;
                 }
@@ -423,7 +526,10 @@ public final class VarCatalogStore457 extends SavedData {
                     for (Map.Entry<String, Integer> e : viewerPers.entrySet()) {
                         String clean = VarScopeStore453.cleanVarName(e.getKey());
                         if (clean.isEmpty()) continue;
+                        if (scopeStore != null && scopeStore.hasPersonalString(viewer.getUUID(), clean)) continue;
                         CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_PERSONAL, "", "");
+                        item.isText = false;
+                        item.textValue = "";
                         item.value = e.getValue() != null ? e.getValue() : 0;
                         item.hasLiveValue = true;
                     }
@@ -443,6 +549,20 @@ public final class VarCatalogStore457 extends SavedData {
 
         // 3. VarScopeStore453 object-local variables (blocks, doors, chests, trials)
         if (scopeStore != null) {
+            Map<String, Map<String, String>> localStrs = scopeStore.snapshotLocalStringScopes();
+            for (Map.Entry<String, Map<String, String>> sc : localStrs.entrySet()) {
+                String ok = sc.getKey();
+                String ol = formatScopeOwnerLabel(ok, null);
+                for (Map.Entry<String, String> ve : sc.getValue().entrySet()) {
+                    String clean = VarScopeStore453.cleanVarName(ve.getKey());
+                    if (clean.isEmpty()) continue;
+                    CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_LOCAL, ok, ol);
+                    item.isText = true;
+                    item.textValue = ve.getValue() != null ? ve.getValue() : "";
+                    item.value = 0;
+                    item.hasLiveValue = true;
+                }
+            }
             Map<String, Map<String, Integer>> locals = scopeStore.snapshotLocalScopes();
             for (Map.Entry<String, Map<String, Integer>> sc : locals.entrySet()) {
                 String ok = sc.getKey();
@@ -450,7 +570,10 @@ public final class VarCatalogStore457 extends SavedData {
                 for (Map.Entry<String, Integer> ve : sc.getValue().entrySet()) {
                     String clean = VarScopeStore453.cleanVarName(ve.getKey());
                     if (clean.isEmpty()) continue;
+                    if (scopeStore.hasScopedLocalString(ok, clean)) continue;
                     CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_LOCAL, ok, ol);
+                    item.isText = false;
+                    item.textValue = "";
                     item.value = ve.getValue() != null ? ve.getValue() : 0;
                     item.hasLiveValue = true;
                 }
@@ -472,7 +595,15 @@ public final class VarCatalogStore457 extends SavedData {
                             String clean = VarScopeStore453.cleanVarName(key);
                             if (clean.isEmpty()) continue;
                             CatalogItem item = ensureItem(merged, clean, VarDataNode453.SCOPE_LOCAL, ok, ol);
-                            item.value = localTag.getInt(key);
+                            if (localTag.contains(key, 8)) {
+                                item.isText = true;
+                                item.textValue = localTag.getString(key);
+                                item.value = 0;
+                            } else {
+                                item.isText = false;
+                                item.textValue = "";
+                                item.value = localTag.getInt(key);
+                            }
                             item.hasLiveValue = true;
                         }
                     }
@@ -524,30 +655,61 @@ public final class VarCatalogStore457 extends SavedData {
 
         // Fill live values for any remaining items (e.g., catalog defs with live values on NPC or NpcPoints)
         for (CatalogItem item : merged.values()) {
-            if (item.scope == VarDataNode453.SCOPE_SHARED && points != null && !item.hasLiveValue) {
-                int v = points.get(VarScopeStore453.ZERO_UUID, item.name, true);
-                if (v != 0) {
-                    item.value = v;
+            if (item.scope == VarDataNode453.SCOPE_SHARED && !item.hasLiveValue) {
+                if (scopeStore != null && scopeStore.hasSharedString(item.name)) {
+                    item.isText = true;
+                    item.textValue = scopeStore.getSharedString(item.name);
+                    item.value = 0;
                     item.hasLiveValue = true;
+                } else if (points != null) {
+                    int v = points.get(VarScopeStore453.ZERO_UUID, item.name, true);
+                    if (v != 0) {
+                        item.isText = false;
+                        item.value = v;
+                        item.hasLiveValue = true;
+                    }
                 }
-            } else if (item.scope == VarDataNode453.SCOPE_PERSONAL && points != null && viewer != null && !item.hasLiveValue) {
-                int v = points.get(viewer.getUUID(), item.name, false);
-                if (v != 0) {
-                    item.value = v;
+            } else if (item.scope == VarDataNode453.SCOPE_PERSONAL && viewer != null && !item.hasLiveValue) {
+                if (scopeStore != null && scopeStore.hasPersonalString(viewer.getUUID(), item.name)) {
+                    item.isText = true;
+                    item.textValue = scopeStore.getPersonalString(viewer.getUUID(), item.name);
+                    item.value = 0;
                     item.hasLiveValue = true;
+                } else if (points != null) {
+                    int v = points.get(viewer.getUUID(), item.name, false);
+                    if (v != 0) {
+                        item.isText = false;
+                        item.value = v;
+                        item.hasLiveValue = true;
+                    }
                 }
             } else if (item.scope == VarDataNode453.SCOPE_LOCAL && !item.hasLiveValue) {
                 GuideNpc ownerNpc = loadedNpcsByOwner.get(item.ownerKey);
                 if (ownerNpc != null) {
                     CompoundTag localTag = VarScopeStore453.getOrCreateNpcLocalTag(ownerNpc, false);
                     if (localTag != null && localTag.contains(item.name)) {
-                        item.value = localTag.getInt(item.name);
+                        if (localTag.contains(item.name, 8)) {
+                            item.isText = true;
+                            item.textValue = localTag.getString(item.name);
+                            item.value = 0;
+                        } else {
+                            item.isText = false;
+                            item.value = localTag.getInt(item.name);
+                        }
                         item.hasLiveValue = true;
                     }
                 }
-                if (!item.hasLiveValue && scopeStore != null && scopeStore.hasScopedLocal(item.ownerKey, item.name)) {
-                    item.value = scopeStore.getScopedLocal(item.ownerKey, item.name);
-                    item.hasLiveValue = true;
+                if (!item.hasLiveValue && scopeStore != null) {
+                    if (scopeStore.hasScopedLocalString(item.ownerKey, item.name)) {
+                        item.isText = true;
+                        item.textValue = scopeStore.getScopedLocalString(item.ownerKey, item.name);
+                        item.value = 0;
+                        item.hasLiveValue = true;
+                    } else if (scopeStore.hasScopedLocal(item.ownerKey, item.name)) {
+                        item.isText = false;
+                        item.value = scopeStore.getScopedLocal(item.ownerKey, item.name);
+                        item.hasLiveValue = true;
+                    }
                 }
             }
             item.available = (item.scope != VarDataNode453.SCOPE_LOCAL)
@@ -575,6 +737,11 @@ public final class VarCatalogStore457 extends SavedData {
             row.putInt("S", ci.scope);
             row.putInt("V", ci.value);
             row.putInt("D", ci.defaultValue);
+            if (ci.isText) {
+                row.putBoolean("IT", true);
+                row.putString("TV", ci.textValue == null ? "" : ci.textValue);
+                row.putString("DT", ci.defaultText == null ? "" : ci.defaultText);
+            }
             if (!ci.ownerKey.isEmpty()) row.putString("OK", ci.ownerKey);
             if (!ci.ownerLabel.isEmpty()) row.putString("OL", ci.ownerLabel);
             if (!ci.description.isEmpty()) row.putString("Desc", ci.description);
@@ -629,9 +796,15 @@ public final class VarCatalogStore457 extends SavedData {
             int sc = VarDataNode453.scopeOf(node);
             CatalogItem item = ensureItem(merged, clean, sc, ownerKey, ownerLabel);
             item.usageCount++;
-            if (isVarNode && !item.definedInCatalog && !item.hasLiveValue && node.varValue != 0) {
-                item.defaultValue = node.varValue;
-                item.value = node.varValue;
+            if (isVarNode && !item.definedInCatalog && !item.hasLiveValue) {
+                if (VarDataNode453.hasTextValue(node)) {
+                    item.isText = true;
+                    item.defaultText = VarDataNode453.readTextValue(node);
+                    item.textValue = item.defaultText;
+                } else if (node.varValue != 0) {
+                    item.defaultValue = node.varValue;
+                    item.value = node.varValue;
+                }
             }
         }
     }

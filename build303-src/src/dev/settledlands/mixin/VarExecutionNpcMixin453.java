@@ -93,18 +93,8 @@ public abstract class VarExecutionNpcMixin453 {
             cir.setReturnValue(Boolean.TRUE);
             return;
         }
-        int actual = VarScopeStore453.readIfLeftValueForNpc(
-                player, null, npc, fallback, graph, node, null);
-        if (GraphRanges450.hasRange(node, GraphRanges450.KEY_IF_COMPARE)) {
-            if (node.varOp == 0 || node.varOp == 1) {
-                boolean in = GraphRanges450.inRange(node, GraphRanges450.KEY_IF_COMPARE, actual);
-                cir.setReturnValue(node.varOp == 0 ? in : !in);
-                return;
-            }
-            GraphRanges450.rerollNode(node, ThreadLocalRandom.current());
-        }
-        int right = VarScopeStore453.readIfRightValueForNpc(player, null, npc, graph, node);
-        cir.setReturnValue(evalCondition(actual, node.varOp, right));
+        cir.setReturnValue(Boolean.valueOf(VarScopeStore453.evalIfFullForNpc(
+                player, null, npc, fallback, graph, node, null)));
     }
 
     @Inject(method = "resolveExecutionTarget(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/Entity;Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/GuideDialogue$Session;Ldev/settledlands/npc/NpcDialogueGraph;ILjava/util/Set;)I",
@@ -201,18 +191,8 @@ public abstract class VarExecutionNpcMixin453 {
         if (f == null || ifNode == null || f.graph == null) {
             return evalCondition(stockActual, op, target);
         }
-        int actual = VarScopeStore453.readIfLeftValueForNpc(
+        return VarScopeStore453.evalIfFullForNpc(
                 f.player, f.contextEntity, f.npc, 0, f.graph, ifNode, null);
-        if (GraphRanges450.hasRange(ifNode, GraphRanges450.KEY_IF_COMPARE)) {
-            if (ifNode.varOp == 0 || ifNode.varOp == 1) {
-                boolean in = GraphRanges450.inRange(ifNode, GraphRanges450.KEY_IF_COMPARE, actual);
-                return ifNode.varOp == 0 ? in : !in;
-            }
-            GraphRanges450.rerollNode(ifNode, ThreadLocalRandom.current());
-        }
-        int right = VarScopeStore453.readIfRightValueForNpc(
-                f.player, f.contextEntity, f.npc, f.graph, ifNode);
-        return evalCondition(actual, ifNode.varOp, right);
     }
 
     @Inject(method = "peekExecutionTarget(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;I)I",
@@ -249,17 +229,7 @@ public abstract class VarExecutionNpcMixin453 {
         if (ifNode == null || graph == null) {
             return evalCondition(stockActual, op, target);
         }
-        int actual = VarScopeStore453.readIfLeftValueForNpc(
-                player, null, null, 0, graph, ifNode, null);
-        if (GraphRanges450.hasRange(ifNode, GraphRanges450.KEY_IF_COMPARE)) {
-            if (ifNode.varOp == 0 || ifNode.varOp == 1) {
-                boolean in = GraphRanges450.inRange(ifNode, GraphRanges450.KEY_IF_COMPARE, actual);
-                return ifNode.varOp == 0 ? in : !in;
-            }
-            GraphRanges450.rerollNode(ifNode, ThreadLocalRandom.current());
-        }
-        int right = VarScopeStore453.readIfRightValueForNpc(player, null, null, graph, ifNode);
-        return evalCondition(actual, ifNode.varOp, right);
+        return VarScopeStore453.evalIfFullForNpc(player, null, null, 0, graph, ifNode, null);
     }
 
     @Inject(method = "peekExecutionTarget(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;I)I",

@@ -210,10 +210,10 @@ public abstract class VarExecutionBlockMixin453 {
         BlockWalkFrame f = settledlands$peekWalkFrame453();
         NpcDialogueGraph.Node ifNode = f == null ? null : f.activeIfNode;
         if (f != null) f.activeIfNode = null;
-        if (f != null && ifNode != null && !GraphRanges450.hasRange(ifNode, GraphRanges450.KEY_IF_COMPARE)) {
+        if (f != null && ifNode != null) {
             VarScopeStore453.TextVarContext ctx = VarScopeStore453.peekTextContext();
             ServerPlayer player = ctx != null ? ctx.player : null;
-            target = VarScopeStore453.readIfRightValueForBlock(player, f.server, f.graph, ifNode, f.where);
+            return VarScopeStore453.evalIfFullForBlock(player, f.server, f.graph, ifNode, f.where);
         }
         return GuideDialogue.evalCondition(actual, op, target);
     }
@@ -246,8 +246,8 @@ public abstract class VarExecutionBlockMixin453 {
         BlockWalkFrame f = settledlands$peekWalkFrame453();
         NpcDialogueGraph.Node ifNode = f == null ? null : f.activeIfNode;
         if (f != null) f.activeIfNode = null;
-        if (f != null && ifNode != null && !GraphRanges450.hasRange(ifNode, GraphRanges450.KEY_IF_COMPARE)) {
-            target = VarScopeStore453.readIfRightValueForBlock(null, f.server, f.graph, ifNode, f.where);
+        if (f != null && ifNode != null) {
+            return VarScopeStore453.evalIfFullForBlock(null, f.server, f.graph, ifNode, f.where);
         }
         return GuideDialogue.evalCondition(actual, op, target);
     }

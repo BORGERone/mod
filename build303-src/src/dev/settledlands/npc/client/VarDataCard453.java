@@ -5,6 +5,7 @@ import dev.settledlands.npc.GraphRanges450;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
 import dev.settledlands.npc.VarDataNode453;
+import dev.settledlands.npc.VarScopeStore453;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -107,13 +108,15 @@ public final class VarDataCard453 {
             graphics.drawString(font, clip(font, nameLabel + shownName, CARD_W - 16),
                     8, 28, hasName ? COL_TEXT : COL_MUTED, false);
 
-            // Numeric value or wired orange input source badge
+            // Value (integer / text / template / orange source badge)
             String valShown;
             if (orangeSrc != null) {
                 String srcLabel = (orangeSrc.pointsName != null && !orangeSrc.pointsName.isBlank())
                         ? orangeSrc.pointsName
-                        : "#" + orangeSrc.id + " (" + orangeSrc.varValue + ")";
+                        : "#" + orangeSrc.id + " (" + VarDataNode453.displayValueForNode(orangeSrc) + ")";
                 valShown = "\u2190 " + srcLabel;
+            } else if (VarDataNode453.hasTextValue(node)) {
+                valShown = "\"" + VarDataNode453.readTextValue(node) + "\"";
             } else {
                 valShown = String.valueOf(node.varValue);
             }
@@ -140,18 +143,21 @@ public final class VarDataCard453 {
                 graphics.drawString(font, outHint, CARD_W - 12 - hintW, 65, COL_ORANGE, false);
             }
 
-            // Bottom line: blue target status, outgoing blue count, or integer/placeholder hint
+            // Bottom line: blue target status (capture vs owner), outgoing blue count, or text/number hint
             int blueOut = PursuitGraphNode272.wiredTo(graph, node.id);
             if (blueId >= 0) {
-                String blueTxt = Component.translatable("gui.settledlands.var453.blue_linked",
-                        blueId).getString();
+                boolean cap = VarScopeStore453.isCaptureActive(graph, node);
+                String blueKey = cap
+                        ? "gui.settledlands.var453.blue_capture_card"
+                        : "gui.settledlands.var453.blue_owner_card";
+                String blueTxt = Component.translatable(blueKey, blueId).getString();
                 graphics.drawString(font, clip(font, blueTxt, CARD_W - 28), 10, 84, COL_BLUE, false);
             } else if (blueOut > 0) {
                 String blueTxt = Component.translatable("gui.settledlands.var453.blue_out_card",
                         blueOut).getString();
                 graphics.drawString(font, clip(font, blueTxt, CARD_W - 28), 10, 84, COL_BLUE, false);
             } else {
-                String typeTag = Component.translatable("gui.settledlands.var453.numbers_only").getString();
+                String typeTag = Component.translatable("gui.settledlands.var453.text_or_numbers").getString();
                 graphics.drawString(font, clip(font, typeTag, CARD_W - 28), 10, 84, COL_MUTED, false);
             }
         } finally {
@@ -232,9 +238,23 @@ public final class VarDataCard453 {
         if (orangeSrc != null && hasOwnName) {
             valOverride = (orangeSrc.pointsName != null && !orangeSrc.pointsName.isBlank())
                     ? "[" + orangeSrc.pointsName + "]"
-                    : "[" + orangeSrc.varValue + "]";
+                    : "[" + VarDataNode453.displayValueForNode(orangeSrc) + "]";
+        } else if (VarDataNode453.hasTextValue(node)) {
+            valOverride = "\"" + VarDataNode453.readTextValue(node) + "\"";
         } else if (GraphRanges450.hasRange(node, GraphRanges450.KEY_VAR_VALUE)) {
             valOverride = GraphRanges450.getRangeText(node, GraphRanges450.KEY_VAR_VALUE, node.varValue);
+        }
+        if (valOverride == null && graph != null) {
+            int blueId = findBlueSourceId(graph, node);
+            if (blueId >= 0) {
+                Node bNode = graph.get(blueId);
+                if (VarDataNode453.isVarDataNode(bNode) && hasOwnName) {
+                    String bName = (bNode.pointsName != null && !bNode.pointsName.isBlank())
+                            ? bNode.pointsName
+                            : VarDataNode453.displayValueForNode(bNode);
+                    valOverride = "[" + bName + "]";
+                }
+            }
         }
         String opLine = VarDataNode453.formatCardOp(node.varOp, node.varValue, valOverride);
 
@@ -293,7 +313,79 @@ public final class VarDataCard453 {
         if (screen == null || graphics == null || node == null) return;
         if (node.type != NpcDialogueGraph.IF) return;
         NpcGraphCanvas canvas = screen.settledlands$canvas();
+        Font font = screen.settledlands$font();
+        NpcDialogueGraph graph = screen.settledlands$graph();
         if (canvas == null) return;
+
+        // Build 461: overlay text/template comparison OR dynamic blue/orange operand cleanly inside stock body
+        Node orangeSrc = VarDataNode453.resolveOrangeSource(graph, node);
+        Node blueVar = VarScopeStore453.resolveBlueVarNode(graph, node);
+        boolean hasTextRight = VarDataNode453.hasTextValue(node);
+        boolean hasDynamicLeft = orangeSrc != null;
+        boolean hasDynamicRight = blueVar != null && (hasDynamicLeft
+                || (node.pointsName != null && !node.pointsName.isBlank()));
+        if (font != null && (hasTextRight || hasDynamicLeft || hasDynamicRight)) {
+            String leftLabel;
+            if (orangeSrc != null) {
+                leftLabel = (orangeSrc.pointsName != null && !orangeSrc.pointsName.isBlank())
+                        ? orangeSrc.pointsName
+                        : "#" + orangeSrc.id + " (" + VarDataNode453.displayValueForNode(orangeSrc) + ")";
+            } else if (node.pointsName != null && !node.pointsName.isBlank()) {
+                leftLabel = node.pointsName;
+            } else if (blueVar != null) {
+                leftLabel = (blueVar.pointsName != null && !blueVar.pointsName.isBlank())
+                        ? blueVar.pointsName
+                        : "#" + blueVar.id;
+            } else {
+                leftLabel = Component.translatable("gui.settledlands.graph.no_var").getString();
+            }
+
+            String rightLabel;
+            if (hasDynamicRight) {
+                String bn = (blueVar.pointsName != null && !blueVar.pointsName.isBlank())
+                        ? blueVar.pointsName
+                        : VarDataNode453.displayValueForNode(blueVar);
+                rightLabel = "[" + bn + "]";
+            } else if (hasTextRight) {
+                rightLabel = "\"" + VarDataNode453.readTextValue(node) + "\"";
+            } else if (GraphRanges450.hasRange(node, GraphRanges450.KEY_IF_COMPARE)) {
+                rightLabel = GraphRanges450.getRangeText(node, GraphRanges450.KEY_IF_COMPARE, node.varCompare);
+            } else {
+                rightLabel = String.valueOf(node.varCompare);
+            }
+
+            String opSym = switch (node.varOp) {
+                case 0 -> "=";
+                case 1 -> "!=";
+                case 2 -> ">=";
+                case 3 -> ">";
+                case 4 -> "<=";
+                case 5 -> "<";
+                default -> "=";
+            };
+            String condLine = leftLabel + " " + opSym + " " + rightLabel;
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(canvas.screenX(node.x), canvas.screenY(node.y), 0.0D);
+            pose.scale((float) canvas.zoom, (float) canvas.zoom, 1.0F);
+            try {
+                // Covers stock (8,35) condition text & (8,70) trigger line while leaving True/False at x=174 untouched
+                graphics.fill(7, 33, CARD_W - 48, 79, -14274241);
+                graphics.drawString(font, clip(font, condLine, CARD_W - 58), 8, 35, -4528387, false);
+                String scopeTxt = Component.translatable(VarDataNode453.scopeBadgeKey(
+                        orangeSrc != null ? orangeSrc : node)).getString();
+                int scopeCol = VarDataNode453.scopeColor(orangeSrc != null ? orangeSrc : node);
+                graphics.drawString(font, clip(font, scopeTxt, CARD_W - 58), 8, 52, scopeCol, false);
+                if (node.action != null && !node.action.isBlank()) {
+                    graphics.drawString(font, clip(font,
+                            Component.translatable("gui.settledlands.graph.trigger").getString(),
+                            CARD_W - 58), 8, 70, -1852043, false);
+                }
+            } finally {
+                pose.popPose();
+            }
+        }
+
         double px = Math.round(orangeInScreenX(canvas, node));
         double py = Math.round(orangeInScreenY(canvas, node));
         if (!Double.isFinite(px) || !Double.isFinite(py)) return;

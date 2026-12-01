@@ -35,6 +35,9 @@ public final class VarCatalogClient457 {
         public int scope = VarDataNode453.SCOPE_LOCAL;
         public int value = 0;
         public int defaultValue = 0;
+        public boolean isText = false;
+        public String textValue = "";
+        public String defaultText = "";
         public String ownerKey = "";
         public String ownerLabel = "";
         public String description = "";
@@ -44,6 +47,10 @@ public final class VarCatalogClient457 {
         public String key() {
             return scope + "|" + (ownerKey == null ? "" : ownerKey) + "|"
                     + (name == null ? "" : name.toLowerCase(Locale.ROOT));
+        }
+
+        public String displayValue() {
+            return isText ? (textValue == null ? "" : textValue) : String.valueOf(value);
         }
     }
 
@@ -144,6 +151,9 @@ public final class VarCatalogClient457 {
             Entry e = new Entry();
             e.name = row.getString("N");
             e.scope = row.getInt("S");
+            e.isText = row.getBoolean("IT");
+            e.textValue = e.isText ? row.getString("TV") : "";
+            e.defaultText = e.isText ? row.getString("DT") : "";
             e.value = row.getInt("V");
             e.defaultValue = row.getInt("D");
             e.ownerKey = row.getString("OK");
@@ -166,6 +176,11 @@ public final class VarCatalogClient457 {
 
     public static void sendSave(int entityId, String name, int scope, int value,
             String oldName, int oldScope, String oldOwnerKey, String desc) {
+        sendSaveRaw(entityId, name, scope, String.valueOf(value), oldName, oldScope, oldOwnerKey, desc);
+    }
+
+    public static void sendSaveRaw(int entityId, String name, int scope, String rawValue,
+            String oldName, int oldScope, String oldOwnerKey, String desc) {
         int id = entityId != 0 ? entityId : activeEntityId;
         if (id == 0) return;
         String cleanName = VarScopeStore453.cleanVarName(name);
@@ -174,8 +189,20 @@ public final class VarCatalogClient457 {
         String safeOwner = oldOwnerKey == null ? "" : oldOwnerKey.replace('\n', ' ').replace('|', '/');
         String safeDesc = desc == null ? "" : desc.replace('\n', ' ').trim();
         if (safeDesc.length() > 128) safeDesc = safeDesc.substring(0, 128);
-        String payload = cleanOld + "|" + oldScope + "|" + safeOwner + "\n" + safeDesc;
-        NpcNet.sendToServer(new NpcNet.CfgEdit(id, "var457.save", scope, value, 1, cleanName, payload));
+
+        String valStr = rawValue == null ? "0" : rawValue;
+        Integer strict = VarDataNode453.tryParseInt(valStr);
+        if (strict != null) {
+            String payload = cleanOld + "|" + oldScope + "|" + safeOwner + "\n" + safeDesc;
+            NpcNet.sendToServer(new NpcNet.CfgEdit(id, "var457.save", scope, strict, 1, cleanName, payload));
+        } else {
+            String safeText = valStr.replace('\r', ' ').replace('\n', ' ');
+            if (safeText.length() > VarDataNode453.MAX_TEXT_VALUE_LEN) {
+                safeText = safeText.substring(0, VarDataNode453.MAX_TEXT_VALUE_LEN);
+            }
+            String payload = cleanOld + "|" + oldScope + "|" + safeOwner + "\n" + safeDesc + "\n" + safeText;
+            NpcNet.sendToServer(new NpcNet.CfgEdit(id, "var457.save", scope, 0, 3, cleanName, payload));
+        }
     }
 
     public static void sendDelete(int entityId, String name, int scope, String ownerKey) {
@@ -232,7 +259,9 @@ public final class VarCatalogClient457 {
             if (!e.available) {
                 label = "[" + tag + "] " + e.name;
             } else {
-                label = "[" + tag + "] " + e.name + " (" + e.value + ")";
+                String disp = e.displayValue();
+                if (disp.length() > 16) disp = disp.substring(0, 13) + "...";
+                label = "[" + tag + "] " + e.name + " (" + disp + ")";
             }
             outLabels.add(Component.literal(label));
             outMeta.add(new DropdownRowMeta(false, e, e.name));

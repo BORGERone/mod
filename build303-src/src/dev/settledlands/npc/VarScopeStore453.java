@@ -9,13 +9,16 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,23 +30,72 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 
 /**
- * Build 453/456: persistent world storage for object-local variables (block/door/chest/trial),
- * one-time initialization markers for {@link VarDataNode453} containers, and unified
- * variable/IF runtime evaluation supporting all 14 math operations plus simultaneous blue (entity)
- * and orange (variable/numeric) inputs across both NPC and block/trial graphs.
+ * Build 453/456/461: persistent world storage for object-local integers &amp; strings
+ * ({@code LocalScopes}, {@code StringScopes}, {@code SharedStrings}, {@code PersonalStrings}),
+ * one-time initialization markers, reactive + live blue-source entity/player capture, and unified
+ * integer + string/template evaluation for {@link VarDataNode453}, {@link NpcDialogueGraph#VARIABLE},
+ * and {@link NpcDialogueGraph#IF} across NPC and block/door/chest/trial graphs.
  */
 public final class VarScopeStore453 extends SavedData {
 
     private static final String FILE = "settledlands_var_scope453";
     private static final String TAG_SCOPES = "Scopes";
+    private static final String TAG_STR_SCOPES = "StringScopes";
+    private static final String TAG_SHARED_STRINGS = "SharedStrings";
+    private static final String TAG_PERSONAL_STRINGS = "PersonalStrings";
     private static final String TAG_KEY = "K";
+    private static final String TAG_UUID = "U";
     private static final String TAG_VARS = "V";
     private static final String TAG_INIT = "Init";
 
     public static final UUID ZERO_UUID = new UUID(0L, 0L);
 
     private final Map<String, Map<String, Integer>> localScopes = new HashMap<>();
+    private final Map<String, Map<String, String>> localStrings = new HashMap<>();
+    private final Map<String, String> sharedStrings = new HashMap<>();
+    private final Map<UUID, Map<String, String>> personalStrings = new HashMap<>();
     private final Set<String> initializedKeys = new HashSet<>();
+
+    /** Typed runtime variable/expression value (either canonical int or string). */
+    public static final class ValResult {
+        public final boolean exists;
+        public final boolean isString;
+        public final int intVal;
+        public final String strVal;
+
+        private ValResult(boolean exists, boolean isString, int intVal, String strVal) {
+            this.exists = exists;
+            this.isString = isString;
+            this.intVal = intVal;
+            this.strVal = strVal == null ? "" : strVal;
+        }
+
+        public static ValResult ofInt(int v) {
+            return new ValResult(true, false, v, "");
+        }
+
+        public static ValResult ofString(String s) {
+            return new ValResult(true, true, 0, s == null ? "" : s);
+        }
+
+        public static ValResult emptyInt() {
+            return new ValResult(false, false, 0, "");
+        }
+
+        public String asText() {
+            if (isString) return strVal;
+            return exists ? String.valueOf(intVal) : "";
+        }
+
+        public String asNumericAwareText() {
+            return isString ? strVal : String.valueOf(intVal);
+        }
+
+        public Integer asStrictInt() {
+            if (!isString) return exists ? intVal : 0;
+            return VarDataNode453.tryParseInt(strVal);
+        }
+    }
 
     /** Execution context for substituting variable placeholders inside lines, choices, triggers, and actions. */
     public static final class TextVarContext {
@@ -87,6 +139,47 @@ public final class VarScopeStore453 extends SavedData {
     public static TextVarContext peekTextContext() {
         Deque<TextVarContext> st = TEXT_VAR_STACK.get();
         return st == null ? null : st.peek();
+    }
+
+    /** Per-execution ThreadLocal map from blue source node id -> live captured entity. */
+    public static final class ExecutionCaptureFrame {
+        public final Map<Integer, Entity> entities = new HashMap<>(4);
+    }
+
+    private static final ThreadLocal<Deque<ExecutionCaptureFrame>> CAPTURE_STACK = new ThreadLocal<>();
+
+    public static void pushCaptureFrame() {
+        Deque<ExecutionCaptureFrame> st = CAPTURE_STACK.get();
+        if (st == null) {
+            st = new ArrayDeque<>();
+            CAPTURE_STACK.set(st);
+        }
+        st.push(new ExecutionCaptureFrame());
+    }
+
+    public static void popCaptureFrame() {
+        Deque<ExecutionCaptureFrame> st = CAPTURE_STACK.get();
+        if (st == null) return;
+        if (!st.isEmpty()) st.pop();
+        if (st.isEmpty()) CAPTURE_STACK.remove();
+    }
+
+    public static void recordCapturedEntity(int sourceNodeId, Entity entity) {
+        if (sourceNodeId < 0 || entity == null) return;
+        Deque<ExecutionCaptureFrame> st = CAPTURE_STACK.get();
+        if (st == null || st.isEmpty()) return;
+        st.peek().entities.put(sourceNodeId, entity);
+    }
+
+    public static Entity peekCapturedEntity(int sourceNodeId) {
+        if (sourceNodeId < 0) return null;
+        Deque<ExecutionCaptureFrame> st = CAPTURE_STACK.get();
+        if (st == null || st.isEmpty()) return null;
+        for (ExecutionCaptureFrame f : st) {
+            Entity e = f.entities.get(sourceNodeId);
+            if (e != null) return e;
+        }
+        return null;
     }
 
     public interface NpcLocalVarBridge {
@@ -243,6 +336,56 @@ public final class VarScopeStore453 extends SavedData {
                 }
             }
         }
+        if (tag.contains(TAG_STR_SCOPES, 9)) {
+            ListTag scopes = tag.getList(TAG_STR_SCOPES, 10);
+            for (int i = 0; i < scopes.size(); i++) {
+                CompoundTag entry = scopes.getCompound(i);
+                String k = entry.getString(TAG_KEY);
+                if (k.isEmpty()) continue;
+                CompoundTag vars = entry.getCompound(TAG_VARS);
+                Map<String, String> map = new HashMap<>();
+                for (String varName : vars.getAllKeys()) {
+                    if (vars.contains(varName, 8)) {
+                        map.put(varName, vars.getString(varName));
+                    }
+                }
+                if (!map.isEmpty()) {
+                    store.localStrings.put(k, map);
+                }
+            }
+        }
+        if (tag.contains(TAG_SHARED_STRINGS, 10)) {
+            CompoundTag shared = tag.getCompound(TAG_SHARED_STRINGS);
+            for (String varName : shared.getAllKeys()) {
+                if (shared.contains(varName, 8)) {
+                    store.sharedStrings.put(varName, shared.getString(varName));
+                }
+            }
+        }
+        if (tag.contains(TAG_PERSONAL_STRINGS, 9)) {
+            ListTag pers = tag.getList(TAG_PERSONAL_STRINGS, 10);
+            for (int i = 0; i < pers.size(); i++) {
+                CompoundTag entry = pers.getCompound(i);
+                String rawUuid = entry.getString(TAG_UUID);
+                if (rawUuid.isEmpty()) continue;
+                UUID uid;
+                try {
+                    uid = UUID.fromString(rawUuid);
+                } catch (IllegalArgumentException ignored) {
+                    continue;
+                }
+                CompoundTag vars = entry.getCompound(TAG_VARS);
+                Map<String, String> map = new HashMap<>();
+                for (String varName : vars.getAllKeys()) {
+                    if (vars.contains(varName, 8)) {
+                        map.put(varName, vars.getString(varName));
+                    }
+                }
+                if (!map.isEmpty()) {
+                    store.personalStrings.put(uid, map);
+                }
+            }
+        }
         if (tag.contains(TAG_INIT, 10)) {
             CompoundTag init = tag.getCompound(TAG_INIT);
             for (String s : init.getAllKeys()) {
@@ -270,6 +413,42 @@ public final class VarScopeStore453 extends SavedData {
         }
         tag.put(TAG_SCOPES, scopes);
 
+        ListTag strScopes = new ListTag();
+        for (Map.Entry<String, Map<String, String>> entry : localStrings.entrySet()) {
+            if (entry.getValue() == null || entry.getValue().isEmpty()) continue;
+            CompoundTag one = new CompoundTag();
+            one.putString(TAG_KEY, entry.getKey());
+            CompoundTag vars = new CompoundTag();
+            for (Map.Entry<String, String> v : entry.getValue().entrySet()) {
+                vars.putString(v.getKey(), v.getValue() == null ? "" : v.getValue());
+            }
+            one.put(TAG_VARS, vars);
+            strScopes.add(one);
+        }
+        tag.put(TAG_STR_SCOPES, strScopes);
+
+        CompoundTag shStr = new CompoundTag();
+        for (Map.Entry<String, String> entry : sharedStrings.entrySet()) {
+            if (entry.getKey() != null && !entry.getKey().isEmpty()) {
+                shStr.putString(entry.getKey(), entry.getValue() == null ? "" : entry.getValue());
+            }
+        }
+        tag.put(TAG_SHARED_STRINGS, shStr);
+
+        ListTag persList = new ListTag();
+        for (Map.Entry<UUID, Map<String, String>> entry : personalStrings.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null || entry.getValue().isEmpty()) continue;
+            CompoundTag one = new CompoundTag();
+            one.putString(TAG_UUID, entry.getKey().toString());
+            CompoundTag vars = new CompoundTag();
+            for (Map.Entry<String, String> v : entry.getValue().entrySet()) {
+                vars.putString(v.getKey(), v.getValue() == null ? "" : v.getValue());
+            }
+            one.put(TAG_VARS, vars);
+            persList.add(one);
+        }
+        tag.put(TAG_PERSONAL_STRINGS, persList);
+
         CompoundTag init = new CompoundTag();
         for (String key : initializedKeys) {
             if (key != null && !key.isEmpty()) {
@@ -279,6 +458,8 @@ public final class VarScopeStore453 extends SavedData {
         tag.put(TAG_INIT, init);
         return tag;
     }
+
+    // ---- Scoped local / shared / personal int & string store helpers ----
 
     public int getScopedLocal(String scopeKey, String varName) {
         if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return 0;
@@ -298,26 +479,177 @@ public final class VarScopeStore453 extends SavedData {
         if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return;
         String clean = cleanVarName(varName);
         if (clean.isEmpty()) return;
+        removeScopedLocalString(scopeKey, clean);
         localScopes.computeIfAbsent(scopeKey, k -> new HashMap<>()).put(clean, value);
         setDirty();
     }
 
     public boolean removeScopedLocal(String scopeKey, String varName) {
         if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return false;
+        String clean = cleanVarName(varName);
+        boolean changed = false;
         Map<String, Integer> map = localScopes.get(scopeKey);
+        if (map != null && map.remove(clean) != null) {
+            if (map.isEmpty()) localScopes.remove(scopeKey);
+            changed = true;
+        }
+        if (removeScopedLocalString(scopeKey, clean)) {
+            changed = true;
+        }
+        if (changed) setDirty();
+        return changed;
+    }
+
+    public String getScopedLocalString(String scopeKey, String varName) {
+        if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return "";
+        Map<String, String> map = localStrings.get(scopeKey);
+        if (map == null) return "";
+        String val = map.get(cleanVarName(varName));
+        return val == null ? "" : val;
+    }
+
+    public boolean hasScopedLocalString(String scopeKey, String varName) {
+        if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return false;
+        Map<String, String> map = localStrings.get(scopeKey);
+        return map != null && map.containsKey(cleanVarName(varName));
+    }
+
+    public void setScopedLocalString(String scopeKey, String varName, String value) {
+        if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return;
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return;
+        Map<String, Integer> ints = localScopes.get(scopeKey);
+        if (ints != null && ints.remove(clean) != null && ints.isEmpty()) {
+            localScopes.remove(scopeKey);
+        }
+        localStrings.computeIfAbsent(scopeKey, k -> new HashMap<>()).put(clean, value == null ? "" : value);
+        setDirty();
+    }
+
+    public boolean removeScopedLocalString(String scopeKey, String varName) {
+        if (scopeKey == null || scopeKey.isEmpty() || varName == null || varName.isBlank()) return false;
+        Map<String, String> map = localStrings.get(scopeKey);
         if (map == null) return false;
         String clean = cleanVarName(varName);
         if (map.remove(clean) != null) {
-            if (map.isEmpty()) localScopes.remove(scopeKey);
+            if (map.isEmpty()) localStrings.remove(scopeKey);
             setDirty();
             return true;
         }
         return false;
     }
 
+    public boolean hasSharedString(String varName) {
+        String clean = cleanVarName(varName);
+        return !clean.isEmpty() && sharedStrings.containsKey(clean);
+    }
+
+    public String getSharedString(String varName) {
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return "";
+        String s = sharedStrings.get(clean);
+        return s == null ? "" : s;
+    }
+
+    public void setSharedString(String varName, String value) {
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return;
+        sharedStrings.put(clean, value == null ? "" : value);
+        setDirty();
+    }
+
+    public boolean removeSharedString(String varName) {
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return false;
+        if (sharedStrings.remove(clean) != null) {
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
+    public boolean hasPersonalString(UUID playerId, String varName) {
+        if (playerId == null) return false;
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return false;
+        Map<String, String> map = personalStrings.get(playerId);
+        return map != null && map.containsKey(clean);
+    }
+
+    public String getPersonalString(UUID playerId, String varName) {
+        if (playerId == null) return "";
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return "";
+        Map<String, String> map = personalStrings.get(playerId);
+        if (map == null) return "";
+        String s = map.get(clean);
+        return s == null ? "" : s;
+    }
+
+    public void setPersonalString(UUID playerId, String varName, String value) {
+        if (playerId == null) return;
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return;
+        personalStrings.computeIfAbsent(playerId, k -> new HashMap<>()).put(clean, value == null ? "" : value);
+        setDirty();
+    }
+
+    public boolean removePersonalString(UUID playerId, String varName) {
+        if (playerId == null) return false;
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty()) return false;
+        Map<String, String> map = personalStrings.get(playerId);
+        if (map == null) return false;
+        if (map.remove(clean) != null) {
+            if (map.isEmpty()) personalStrings.remove(playerId);
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
+    public void removePersonalStringAll(String varName) {
+        String clean = cleanVarName(varName);
+        if (clean.isEmpty() || personalStrings.isEmpty()) return;
+        boolean changed = false;
+        var it = personalStrings.entrySet().iterator();
+        while (it.hasNext()) {
+            var e = it.next();
+            if (e.getValue() != null && e.getValue().remove(clean) != null) {
+                changed = true;
+                if (e.getValue().isEmpty()) it.remove();
+            }
+        }
+        if (changed) setDirty();
+    }
+
     public Map<String, Map<String, Integer>> snapshotLocalScopes() {
         Map<String, Map<String, Integer>> copy = new HashMap<>();
         for (Map.Entry<String, Map<String, Integer>> e : localScopes.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isEmpty()) {
+                copy.put(e.getKey(), new HashMap<>(e.getValue()));
+            }
+        }
+        return copy;
+    }
+
+    public Map<String, Map<String, String>> snapshotLocalStringScopes() {
+        Map<String, Map<String, String>> copy = new HashMap<>();
+        for (Map.Entry<String, Map<String, String>> e : localStrings.entrySet()) {
+            if (e.getValue() != null && !e.getValue().isEmpty()) {
+                copy.put(e.getKey(), new HashMap<>(e.getValue()));
+            }
+        }
+        return copy;
+    }
+
+    public Map<String, String> snapshotSharedStrings() {
+        return new HashMap<>(sharedStrings);
+    }
+
+    public Map<UUID, Map<String, String>> snapshotPersonalStrings() {
+        Map<UUID, Map<String, String>> copy = new HashMap<>();
+        for (Map.Entry<UUID, Map<String, String>> e : personalStrings.entrySet()) {
             if (e.getValue() != null && !e.getValue().isEmpty()) {
                 copy.put(e.getKey(), new HashMap<>(e.getValue()));
             }
@@ -365,17 +697,177 @@ public final class VarScopeStore453 extends SavedData {
         return "p:" + playerId + ":" + clean;
     }
 
-    // ---- Blue entity resolution ----
+    // ---- Blue entity resolution & reactive capture (Build 461) ----
+
+    /** True when {@code varNode} should capture/expand its blue source entity name/template. */
+    public static boolean isCaptureActive(NpcDialogueGraph graph, NpcDialogueGraph.Node varNode) {
+        if (!VarDataNode453.isVarDataNode(varNode)) return false;
+        if (findBlueSourceNodeId(graph, varNode) < 0) return false;
+        int mode = VarDataNode453.blueModeOf(varNode);
+        if (mode == VarDataNode453.BLUE_MODE_OWNER) return false;
+        if (mode == VarDataNode453.BLUE_MODE_CAPTURE) return true;
+        if (VarDataNode453.resolveOrangeSource(graph, varNode) != null) return false;
+        if (VarDataNode453.hasTextValue(varNode)) {
+            return VarDataNode453.containsEntityToken(VarDataNode453.readTextValue(varNode));
+        }
+        return (varNode.varLocal || varNode.pointsShared) && varNode.varValue == 0;
+    }
+
+    /** Resolves the ultimate non-Pursuit blue entity source id feeding {@code consumer}, or -1. */
+    public static int findBlueSourceNodeId(NpcDialogueGraph graph, NpcDialogueGraph.Node consumer) {
+        if (graph == null || consumer == null) return -1;
+        int srcId = VarDataNode453.entityInput(graph, consumer);
+        if (srcId >= 0) {
+            NpcDialogueGraph.Node src = graph.get(srcId);
+            if (src != null && !VarDataNode453.isVarDataNode(src)) {
+                if (NpcPursuit269.isPursuitAction(src.action)) {
+                    int pSrc = pursuitSourceId(src.action);
+                    return pSrc >= 0 ? pSrc : srcId;
+                }
+                return srcId;
+            }
+        }
+        if (graph.nodes != null) {
+            for (NpcDialogueGraph.Node cand : graph.nodes.values()) {
+                if (cand != null && NpcPursuit269.isPursuitAction(cand.action)
+                        && pursuitHasConsumer(cand.action, consumer.id)) {
+                    int pSrc = pursuitSourceId(cand.action);
+                    return pSrc >= 0 ? pSrc : cand.id;
+                }
+            }
+        }
+        return -1;
+    }
+
+    public static void captureBlueSource(MinecraftServer server, BlockTalk358.Where where,
+            NpcDialogueGraph graph, int sourceNodeId, Entity capturedEntity, ServerPlayer fallbackPlayer) {
+        captureBlueSource(server, null, where, graph, sourceNodeId, capturedEntity, fallbackPlayer);
+    }
+
+    /**
+     * Records {@code capturedEntity} on the active execution stack and immediately persists captured
+     * entity names/templates into every listening {@link VarDataNode453} wired from {@code sourceNodeId}.
+     */
+    public static void captureBlueSource(MinecraftServer server, GuideNpc npc, BlockTalk358.Where where,
+            NpcDialogueGraph graph, int sourceNodeId, Entity capturedEntity, ServerPlayer fallbackPlayer) {
+        if (sourceNodeId < 0) return;
+        Entity eff = capturedEntity != null ? capturedEntity : fallbackPlayer;
+        if (eff != null) {
+            recordCapturedEntity(sourceNodeId, eff);
+            if (graph != null && graph.nodes != null) {
+                for (NpcDialogueGraph.Node cand : graph.nodes.values()) {
+                    if (cand != null && NpcPursuit269.isPursuitAction(cand.action)
+                            && pursuitSourceId(cand.action) == sourceNodeId) {
+                        recordCapturedEntity(cand.id, eff);
+                    }
+                }
+            }
+        }
+        if (server == null) {
+            if (eff != null && eff.level() != null) server = eff.level().getServer();
+            else if (npc != null && npc.level() != null) server = npc.level().getServer();
+            else if (where != null && where.level() != null) server = where.level().getServer();
+        }
+        if (server == null || graph == null || graph.nodes == null || eff == null) return;
+
+        for (NpcDialogueGraph.Node vNode : graph.nodes.values()) {
+            if (!VarDataNode453.isVarDataNode(vNode)) continue;
+            int directId = VarDataNode453.entityInput(graph, vNode);
+            int rootId = findBlueSourceNodeId(graph, vNode);
+            if (directId != sourceNodeId && rootId != sourceNodeId) continue;
+            if (!isCaptureActive(graph, vNode)) continue;
+
+            String effName = effectiveVarName(vNode);
+            if (effName.isBlank()) continue;
+
+            String capturedName = entityDisplayName(eff);
+            String rawTpl = VarDataNode453.hasTextValue(vNode) ? VarDataNode453.readTextValue(vNode) : "";
+            String finalText;
+            if (!rawTpl.isEmpty()) {
+                finalText = substituteCaptureTemplate(rawTpl, server, eff, fallbackPlayer, npc, where, graph, vNode);
+            } else {
+                finalText = capturedName;
+            }
+
+            ServerPlayer sp = vNode.varLocal || vNode.pointsShared
+                    ? fallbackPlayer
+                    : (eff instanceof ServerPlayer p ? p : fallbackPlayer);
+            GuideNpc targetNpc = npc;
+            if (!vNode.varLocal && !vNode.pointsShared && sp == null) continue;
+            if (vNode.varLocal && targetNpc == null && where == null) continue;
+
+            writeStringRaw(server, sp, targetNpc, null, where, effName,
+                    vNode.pointsShared, vNode.varLocal, finalText);
+        }
+    }
+
+    private static String entityDisplayName(Entity ent) {
+        if (ent == null) return "";
+        Component c = ent.getName();
+        return c == null ? "" : c.getString();
+    }
+
+    private static String substituteCaptureTemplate(
+            String template,
+            MinecraftServer server,
+            Entity captured,
+            ServerPlayer fallbackPlayer,
+            GuideNpc npc,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node consumerNode) {
+        if (template == null || template.indexOf('%') < 0) return template == null ? "" : template;
+        String name = entityDisplayName(captured);
+        String kind = captured instanceof ServerPlayer ? "player"
+                : (captured instanceof GuideNpc ? "npc" : "entity");
+        String uuid = captured != null ? captured.getUUID().toString() : "";
+        ServerPlayer sp = captured instanceof ServerPlayer p ? p : fallbackPlayer;
+
+        StringBuilder sb = new StringBuilder(template.length() + 16);
+        int i = 0;
+        while (i < template.length()) {
+            char c = template.charAt(i);
+            if (c == '%') {
+                int close = template.indexOf('%', i + 1);
+                if (close > i + 1 && close - i - 1 <= 40) {
+                    String tok = template.substring(i + 1, close);
+                    String lower = tok.toLowerCase(Locale.ROOT);
+                    String rep = switch (lower) {
+                        case "target", "entity" -> name;
+                        case "player" -> !name.isEmpty() && captured instanceof ServerPlayer
+                                ? name : (sp != null ? entityDisplayName(sp) : name);
+                        case "target_kind" -> kind;
+                        case "target_uuid" -> uuid;
+                        default -> null;
+                    };
+                    if (rep != null) {
+                        sb.append(rep);
+                        i = close + 1;
+                        continue;
+                    }
+                }
+            }
+            sb.append(c);
+            i++;
+        }
+        return substituteVarTokens(sb.toString(), server, sp, npc, where, graph, consumerNode, 0);
+    }
 
     public static Entity resolveNpcBlueEntity(GuideNpc npc, NpcDialogueGraph graph, NpcDialogueGraph.Node consumer) {
-        if (npc == null || graph == null || consumer == null) return null;
+        if (graph == null || consumer == null) return null;
         int srcId = VarDataNode453.entityInput(graph, consumer);
+        if (srcId >= 0) {
+            Entity captured = peekCapturedEntity(srcId);
+            if (captured != null) return captured;
+        }
+        if (npc == null) return null;
         if (srcId < 0) {
-            // Also check if a Pursuit node feeds this consumer directly via "|@ids"
             if (graph.nodes != null) {
                 for (NpcDialogueGraph.Node cand : graph.nodes.values()) {
                     if (cand != null && NpcPursuit269.isPursuitAction(cand.action)
                             && pursuitHasConsumer(cand.action, consumer.id)) {
+                        Entity cap = peekCapturedEntity(cand.id);
+                        if (cap != null) return cap;
                         Entity pe = resolvePursuitEntity(npc, cand);
                         if (pe != null) return pe;
                     }
@@ -452,9 +944,13 @@ public final class VarScopeStore453 extends SavedData {
                     String tail = act.substring(hash + 2);
                     int bar = tail.indexOf('|');
                     int pSrc = Integer.parseInt((bar >= 0 ? tail.substring(0, bar) : tail).trim());
-                    if (pSrc >= 0 && NpcValueSource290.isSource(npc, pSrc)) {
-                        Entity ent = NpcValueSource290.resolve(npc, pSrc);
-                        if (ent != null) return ent;
+                    if (pSrc >= 0) {
+                        Entity cap = peekCapturedEntity(pSrc);
+                        if (cap != null) return cap;
+                        if (NpcValueSource290.isSource(npc, pSrc)) {
+                            Entity ent = NpcValueSource290.resolve(npc, pSrc);
+                            if (ent != null) return ent;
+                        }
                     }
                 } catch (NumberFormatException ignored) {}
             }
@@ -567,6 +1063,8 @@ public final class VarScopeStore453 extends SavedData {
         if (graph == null || consumer == null) return actor;
         int srcId = VarDataNode453.entityInput(graph, consumer);
         if (srcId < 0) return actor;
+        Entity captured = peekCapturedEntity(srcId);
+        if (captured instanceof ServerPlayer sp) return sp;
         NpcDialogueGraph.Node src = graph.get(srcId);
         if (src == null) return null;
         if (VarDataNode453.isVarDataNode(src)) return actor;
@@ -594,9 +1092,37 @@ public final class VarScopeStore453 extends SavedData {
         return actor;
     }
 
-    // ---- Low-level read / write with variable initial value support ----
+    /** Resolves ANY entity (Player, Mob, NPC, etc.) on a blue source in either NPC or block context. */
+    private static Entity resolveCaptureEntityForNode(
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc hostNpc,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node varNode) {
+        if (graph == null || varNode == null) return null;
+        int directId = VarDataNode453.entityInput(graph, varNode);
+        int rootId = findBlueSourceNodeId(graph, varNode);
+        if (directId >= 0) {
+            Entity e = peekCapturedEntity(directId);
+            if (e != null) return e;
+        }
+        if (rootId >= 0) {
+            Entity e = peekCapturedEntity(rootId);
+            if (e != null) return e;
+        }
+        if (hostNpc != null) {
+            return resolveNpcBlueEntity(hostNpc, graph, varNode);
+        }
+        ServerLevel lvl = where != null ? where.level()
+                : (player != null ? player.serverLevel()
+                        : (server != null ? server.overworld() : null));
+        return resolveBlockBluePlayer(lvl, player, graph, varNode, where);
+    }
 
-    private static int readRaw(
+    // ---- Low-level typed read / write (mutually exclusive int XOR string) ----
+
+    private static ValResult readTypedRaw(
             MinecraftServer server,
             ServerPlayer player,
             GuideNpc npc,
@@ -605,10 +1131,15 @@ public final class VarScopeStore453 extends SavedData {
             String name,
             boolean shared,
             boolean local,
-            boolean hasDefaultInit,
-            int defaultInit) {
+            boolean hasDefaultInt,
+            int defaultInt,
+            boolean hasDefaultText,
+            String defaultText) {
         String clean = cleanVarName(name);
-        if (clean.isEmpty()) return hasDefaultInit ? defaultInit : 0;
+        if (clean.isEmpty()) {
+            if (hasDefaultText) return ValResult.ofString(defaultText);
+            return hasDefaultInt ? ValResult.ofInt(defaultInt) : ValResult.emptyInt();
+        }
 
         VarScopeStore453 store = get(server);
         if (local) {
@@ -616,42 +1147,71 @@ public final class VarScopeStore453 extends SavedData {
                 CompoundTag tag = npcLocals != null
                         ? npcLocals.getOrCreate(npc, false)
                         : getOrCreateNpcLocalTag(npc, false);
-                if (tag != null && tag.contains(clean)) {
-                    return tag.getInt(clean);
+                if (tag != null) {
+                    if (tag.contains(clean, 8)) {
+                        return ValResult.ofString(tag.getString(clean));
+                    }
+                    if (tag.contains(clean, 99) || tag.contains(clean)) {
+                        return ValResult.ofInt(tag.getInt(clean));
+                    }
                 }
                 String iKey = initKey(clean, false, true, null, npc.getUUID().toString());
-                if (hasDefaultInit && (store == null || !store.isInitialized(iKey))) {
-                    return defaultInit;
+                if (store == null || !store.isInitialized(iKey)) {
+                    if (hasDefaultText) return ValResult.ofString(defaultText);
+                    if (hasDefaultInt) return ValResult.ofInt(defaultInt);
                 }
-                return 0;
+                return ValResult.emptyInt();
             }
             if (where != null && store != null) {
+                if (store.hasScopedLocalString(where.key(), clean)) {
+                    return ValResult.ofString(store.getScopedLocalString(where.key(), clean));
+                }
                 if (store.hasScopedLocal(where.key(), clean)) {
-                    return store.getScopedLocal(where.key(), clean);
+                    return ValResult.ofInt(store.getScopedLocal(where.key(), clean));
                 }
                 String iKey = initKey(clean, false, true, null, where.key());
-                if (hasDefaultInit && !store.isInitialized(iKey)) {
-                    return defaultInit;
+                if (!store.isInitialized(iKey)) {
+                    if (hasDefaultText) return ValResult.ofString(defaultText);
+                    if (hasDefaultInt) return ValResult.ofInt(defaultInt);
                 }
+            } else {
+                if (hasDefaultText) return ValResult.ofString(defaultText);
+                if (hasDefaultInt) return ValResult.ofInt(defaultInt);
             }
-            return hasDefaultInit ? defaultInit : 0;
+            return ValResult.emptyInt();
         }
 
-        if (server == null) return hasDefaultInit ? defaultInit : 0;
-        NpcPoints pts = NpcPoints.get(server);
+        if (server == null) {
+            if (hasDefaultText) return ValResult.ofString(defaultText);
+            return hasDefaultInt ? ValResult.ofInt(defaultInt) : ValResult.emptyInt();
+        }
+
         UUID pid = shared ? ZERO_UUID : (player == null ? null : player.getUUID());
         if (!shared && pid == null) {
-            return hasDefaultInit ? defaultInit : 0;
+            if (hasDefaultText) return ValResult.ofString(defaultText);
+            return hasDefaultInt ? ValResult.ofInt(defaultInt) : ValResult.emptyInt();
         }
-        int cur = pts.get(pid, clean, shared);
-        if (cur != 0) return cur;
-        if (hasDefaultInit) {
-            String iKey = initKey(clean, shared, false, pid, null);
-            if (store == null || !store.isInitialized(iKey)) {
-                return defaultInit;
+
+        if (store != null) {
+            if (shared && store.hasSharedString(clean)) {
+                return ValResult.ofString(store.getSharedString(clean));
+            }
+            if (!shared && store.hasPersonalString(pid, clean)) {
+                return ValResult.ofString(store.getPersonalString(pid, clean));
             }
         }
-        return 0;
+
+        NpcPoints pts = NpcPoints.get(server);
+        int cur = pts.get(pid, clean, shared);
+        if (cur != 0) return ValResult.ofInt(cur);
+
+        String iKey = initKey(clean, shared, false, pid, null);
+        if (store != null && store.isInitialized(iKey)) {
+            return ValResult.ofInt(0);
+        }
+        if (hasDefaultText) return ValResult.ofString(defaultText);
+        if (hasDefaultInt) return ValResult.ofInt(defaultInt);
+        return ValResult.emptyInt();
     }
 
     private static void writeRaw(
@@ -691,16 +1251,81 @@ public final class VarScopeStore453 extends SavedData {
         if (server == null) return;
         UUID pid = shared ? ZERO_UUID : (player == null ? null : player.getUUID());
         if (!shared && pid == null) return;
-        NpcPoints pts = NpcPoints.get(server);
-        pts.set(pid, clean, shared, nextValue);
         if (store != null) {
+            if (shared) store.removeSharedString(clean);
+            else store.removePersonalString(pid, clean);
             store.markInitialized(initKey(clean, shared, false, pid, null));
+        }
+        NpcPoints.get(server).set(pid, clean, shared, nextValue);
+    }
+
+    private static void writeStringRaw(
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            NpcLocalVarBridge npcLocals,
+            BlockTalk358.Where where,
+            String name,
+            boolean shared,
+            boolean local,
+            String nextValue) {
+        String clean = cleanVarName(name);
+        if (clean.isEmpty()) return;
+        String safe = nextValue == null ? "" : nextValue;
+        VarScopeStore453 store = get(server);
+
+        if (local) {
+            if (npc != null) {
+                CompoundTag tag = npcLocals != null
+                        ? npcLocals.getOrCreate(npc, true)
+                        : getOrCreateNpcLocalTag(npc, true);
+                if (tag != null) {
+                    tag.putString(clean, safe);
+                }
+                if (store != null) {
+                    store.markInitialized(initKey(clean, false, true, null, npc.getUUID().toString()));
+                }
+                return;
+            }
+            if (where != null && store != null) {
+                store.setScopedLocalString(where.key(), clean, safe);
+                store.markInitialized(initKey(clean, false, true, null, where.key()));
+            }
+            return;
+        }
+
+        if (server == null) return;
+        UUID pid = shared ? ZERO_UUID : (player == null ? null : player.getUUID());
+        if (!shared && pid == null) return;
+        if (store != null) {
+            if (shared) store.setSharedString(clean, safe);
+            else store.setPersonalString(pid, clean, safe);
+            store.markInitialized(initKey(clean, shared, false, pid, null));
+        }
+        NpcPoints.get(server).set(pid, clean, shared, 0);
+    }
+
+    private static void writeTypedRaw(
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            NpcLocalVarBridge npcLocals,
+            BlockTalk358.Where where,
+            String name,
+            boolean shared,
+            boolean local,
+            ValResult val) {
+        if (val == null) return;
+        if (val.isString) {
+            writeStringRaw(server, player, npc, npcLocals, where, name, shared, local, val.strVal);
+        } else {
+            writeRaw(server, player, npc, npcLocals, where, name, shared, local, val.intVal);
         }
     }
 
     // ---- Execution & Evaluation for VarDataNode453, VARIABLE (4) and IF (3) ----
 
-    /** Executes {@link VarDataNode453} inside an NPC graph: writes either its orange input value or its constant value into its variable. */
+    /** Executes {@link VarDataNode453} inside an NPC graph. */
     public static void executeVarDataNodeForNpc(
             ServerPlayer player,
             Entity contextEntity,
@@ -723,10 +1348,10 @@ public final class VarScopeStore453 extends SavedData {
             Entity blueEnt = resolveNpcBlueEntity(npc, graph, node);
             if (blueEnt instanceof ServerPlayer sp) {
                 targetPlayer = sp;
-            } else if (blueEnt instanceof GuideNpc gn) {
+            } else if (blueEnt instanceof GuideNpc gn && !isCaptureActive(graph, node)) {
                 targetNpc = gn;
                 targetPlayer = null;
-            } else {
+            } else if (!isCaptureActive(graph, node)) {
                 targetPlayer = null;
             }
         } else if (targetPlayer == null && contextEntity instanceof ServerPlayer sp) {
@@ -765,18 +1390,29 @@ public final class VarScopeStore453 extends SavedData {
         String effName = effectiveVarName(node);
         if (node == null || effName.isBlank()) return;
         NpcDialogueGraph.Node orangeSrc = VarDataNode453.resolveOrangeSource(graph, node);
-        int valueToWrite;
+        ValResult valueToWrite;
         if (orangeSrc != null) {
-            valueToWrite = readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals,
+            valueToWrite = readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals,
                     where, graph, orangeSrc, 0);
         } else {
             NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, node);
-            valueToWrite = blueVar != null
-                    ? readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals,
-                            where, graph, blueVar, 0)
-                    : node.varValue;
+            if (blueVar != null) {
+                valueToWrite = readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals,
+                        where, graph, blueVar, 0);
+            } else if (isCaptureActive(graph, node)) {
+                Entity captured = resolveCaptureEntityForNode(server, targetPlayer, targetNpc, where, graph, node);
+                String rawTpl = VarDataNode453.hasTextValue(node) ? VarDataNode453.readTextValue(node) : "";
+                String s = !rawTpl.isEmpty()
+                        ? substituteCaptureTemplate(rawTpl, server, captured, targetPlayer, targetNpc, where, graph, node)
+                        : entityDisplayName(captured);
+                valueToWrite = ValResult.ofString(s);
+            } else if (VarDataNode453.hasTextValue(node)) {
+                valueToWrite = evalNodeTextLiteral(VarDataNode453.readTextValue(node), server, targetPlayer, targetNpc, where, graph, node);
+            } else {
+                valueToWrite = ValResult.ofInt(node.varValue);
+            }
         }
-        writeRaw(server, targetPlayer, targetNpc, npcLocals, where,
+        writeTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
                 effName, node.pointsShared, node.varLocal, valueToWrite);
     }
 
@@ -793,7 +1429,6 @@ public final class VarScopeStore453 extends SavedData {
                 : (npc != null && npc.level() != null ? npc.level().getServer() : null);
         if (server == null) return;
 
-        // Blue input selects whose player/NPC variable is read/modified (when wired to entity source).
         ServerPlayer targetPlayer = player;
         GuideNpc targetNpc = npc;
         int blueId = VarDataNode453.entityInput(graph, node);
@@ -833,6 +1468,42 @@ public final class VarScopeStore453 extends SavedData {
         executeVariableCommon(server, targetPlayer, null, null, where, graph, node);
     }
 
+    private static ValResult resolveVariableOperand(
+            MinecraftServer server,
+            ServerPlayer targetPlayer,
+            GuideNpc targetNpc,
+            NpcLocalVarBridge npcLocals,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node,
+            NpcDialogueGraph.Node sourceOverride) {
+        if (sourceOverride != null) {
+            return readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, sourceOverride, 0);
+        }
+        if (VarDataNode453.hasTextValue(node)) {
+            return evalNodeTextLiteral(VarDataNode453.readTextValue(node),
+                    server, targetPlayer, targetNpc, where, graph, node);
+        }
+        return ValResult.ofInt(node.varValue);
+    }
+
+    private static ValResult computeVariableNext(ValResult cur, int op, ValResult operand) {
+        int norm = VarDataNode453.normalizeOp(op);
+        if (norm == VarDataNode453.OP_SET && operand.isString) {
+            return ValResult.ofString(operand.strVal);
+        }
+        if (norm == VarDataNode453.OP_ADD && (cur.isString || operand.isString)) {
+            String left = cur.asText();
+            String right = operand.asNumericAwareText();
+            return ValResult.ofString(left + right);
+        }
+        Integer curInt = cur.asStrictInt();
+        Integer opInt = operand.asStrictInt();
+        int c = curInt == null ? 0 : curInt;
+        int o = opInt == null ? 0 : opInt;
+        return ValResult.ofInt(VarDataNode453.applyMathOp(c, norm, o));
+    }
+
     private static void executeVariableCommon(
             MinecraftServer server,
             ServerPlayer targetPlayer,
@@ -846,98 +1517,118 @@ public final class VarScopeStore453 extends SavedData {
         boolean hasOwnName = node.pointsName != null && !node.pointsName.isBlank();
 
         if (orangeSrc != null && !hasOwnName) {
-            // Pattern A (Variable -> Math Expression without own name): modify orangeSrc directly,
-            // then forward the updated value to any VarData nodes wired to Math Expression's output.
             String tName = effectiveVarName(orangeSrc);
             if (tName.isBlank()) return;
             ServerPlayer tPlayer = resolveNodePlayer(server, targetPlayer, targetNpc, where, graph, orangeSrc);
             GuideNpc tNpc = resolveNodeNpc(targetNpc, graph, orangeSrc);
-            int operand = blueVar != null
-                    ? readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals, where, graph, blueVar, 0)
-                    : node.varValue;
-            boolean hasInit = VarDataNode453.isVarDataNode(orangeSrc) && orangeSrc.varValue != 0;
-            int cur = readRaw(server, tPlayer, tNpc, npcLocals, where,
-                    tName, orangeSrc.pointsShared, orangeSrc.varLocal, hasInit, orangeSrc.varValue);
-            int next = VarDataNode453.applyMathOp(cur, node.varOp, operand);
-            writeRaw(server, tPlayer, tNpc, npcLocals, where,
+            ValResult operand = resolveVariableOperand(server, targetPlayer, targetNpc, npcLocals,
+                    where, graph, node, blueVar);
+            boolean hasDefText = VarDataNode453.isVarDataNode(orangeSrc) && VarDataNode453.hasTextValue(orangeSrc);
+            boolean hasDefInt = VarDataNode453.isVarDataNode(orangeSrc) && !hasDefText && orangeSrc.varValue != 0;
+            ValResult cur = readTypedRaw(server, tPlayer, tNpc, npcLocals, where,
+                    tName, orangeSrc.pointsShared, orangeSrc.varLocal,
+                    hasDefInt, orangeSrc.varValue,
+                    hasDefText, hasDefText ? VarDataNode453.readTextValue(orangeSrc) : "");
+            ValResult next = computeVariableNext(cur, node.varOp, operand);
+            writeTypedRaw(server, tPlayer, tNpc, npcLocals, where,
                     tName, orangeSrc.pointsShared, orangeSrc.varLocal, next);
-            propagateToLinkedVarNodes(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
+            propagateToLinkedVarNodesTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
             return;
         }
 
         if (orangeSrc != null) {
-            // Pattern B (Operand from orange wire into named Math Expression): modify own variable,
-            // then forward the result to any VarData nodes wired to Math Expression's output.
-            int operand = readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals, where, graph, orangeSrc, 0);
-            int cur = readRaw(server, targetPlayer, targetNpc, npcLocals, where,
-                    node.pointsName, node.pointsShared, node.varLocal, false, 0);
-            int next = VarDataNode453.applyMathOp(cur, node.varOp, operand);
-            writeRaw(server, targetPlayer, targetNpc, npcLocals, where,
+            ValResult operand = readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, orangeSrc, 0);
+            ValResult cur = readTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
+                    node.pointsName, node.pointsShared, node.varLocal, false, 0, false, "");
+            ValResult next = computeVariableNext(cur, node.varOp, operand);
+            writeTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
                     node.pointsName, node.pointsShared, node.varLocal, next);
-            propagateToLinkedVarNodes(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
+            propagateToLinkedVarNodesTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
             return;
         }
 
         if (blueVar != null && hasOwnName) {
-            // Pattern B2 (Variable wired into Math Expression's blue input -> supplies dynamic operand)
-            int operand = readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals, where, graph, blueVar, 0);
-            int cur = readRaw(server, targetPlayer, targetNpc, npcLocals, where,
-                    node.pointsName, node.pointsShared, node.varLocal, false, 0);
-            int next = VarDataNode453.applyMathOp(cur, node.varOp, operand);
-            writeRaw(server, targetPlayer, targetNpc, npcLocals, where,
+            ValResult operand = readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, blueVar, 0);
+            ValResult cur = readTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
+                    node.pointsName, node.pointsShared, node.varLocal, false, 0, false, "");
+            ValResult next = computeVariableNext(cur, node.varOp, operand);
+            writeTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
                     node.pointsName, node.pointsShared, node.varLocal, next);
-            propagateToLinkedVarNodes(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
+            propagateToLinkedVarNodesTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
             return;
         }
 
         if (blueVar != null && !hasOwnName) {
-            // Pattern A2 (Variable wired into Math Expression's blue input without own name -> modifies that Variable)
             String tName = effectiveVarName(blueVar);
             if (!tName.isBlank()) {
-                boolean hasInit = blueVar.varValue != 0;
-                int cur = readRaw(server, targetPlayer, targetNpc, npcLocals, where,
-                        tName, blueVar.pointsShared, blueVar.varLocal, hasInit, blueVar.varValue);
-                int next = VarDataNode453.applyMathOp(cur, node.varOp, node.varValue);
-                writeRaw(server, targetPlayer, targetNpc, npcLocals, where,
+                ValResult operand = resolveVariableOperand(server, targetPlayer, targetNpc, npcLocals,
+                        where, graph, node, null);
+                boolean hasDefText = VarDataNode453.hasTextValue(blueVar);
+                boolean hasDefInt = !hasDefText && blueVar.varValue != 0;
+                ValResult cur = readTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
+                        tName, blueVar.pointsShared, blueVar.varLocal,
+                        hasDefInt, blueVar.varValue,
+                        hasDefText, hasDefText ? VarDataNode453.readTextValue(blueVar) : "");
+                ValResult next = computeVariableNext(cur, node.varOp, operand);
+                writeTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
                         tName, blueVar.pointsShared, blueVar.varLocal, next);
-                propagateToLinkedVarNodes(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
+                propagateToLinkedVarNodesTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
                 return;
             }
         }
 
         if (!hasOwnName) {
-            // Pattern C (Math Expression without own name -> one or more Variable nodes on output):
-            // modify each connected Variable node using its own stored value, scope, and blue pin,
-            // then cascade to any downstream Variable chain.
             List<NpcDialogueGraph.Node> targets = VarDataNode453.findLinkedOrangeTargets(graph, node.id);
             if (targets.isEmpty()) return;
+            ValResult operand = resolveVariableOperand(server, targetPlayer, targetNpc, npcLocals,
+                    where, graph, node, null);
             for (NpcDialogueGraph.Node outTarget : targets) {
                 String tName = effectiveVarName(outTarget);
                 if (tName.isBlank()) continue;
                 ServerPlayer tPlayer = resolveNodePlayer(server, targetPlayer, targetNpc, where, graph, outTarget);
                 GuideNpc tNpc = resolveNodeNpc(targetNpc, graph, outTarget);
-                int cur = readRaw(server, tPlayer, tNpc, npcLocals, where,
+                boolean hasDefText = VarDataNode453.hasTextValue(outTarget);
+                boolean hasDefInt = !hasDefText && outTarget.varValue != 0;
+                ValResult cur = readTypedRaw(server, tPlayer, tNpc, npcLocals, where,
                         tName, outTarget.pointsShared, outTarget.varLocal,
-                        outTarget.varValue != 0, outTarget.varValue);
-                int next = VarDataNode453.applyMathOp(cur, node.varOp, node.varValue);
-                writeRaw(server, tPlayer, tNpc, npcLocals, where,
+                        hasDefInt, outTarget.varValue,
+                        hasDefText, hasDefText ? VarDataNode453.readTextValue(outTarget) : "");
+                ValResult next = computeVariableNext(cur, node.varOp, operand);
+                writeTypedRaw(server, tPlayer, tNpc, npcLocals, where,
                         tName, outTarget.pointsShared, outTarget.varLocal, next);
-                propagateToLinkedVarNodes(server, targetPlayer, targetNpc, npcLocals, where, graph, outTarget.id, next);
+                propagateToLinkedVarNodesTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, outTarget.id, next);
             }
             return;
         }
 
-        // Pattern D (Named Math Expression without orange input): modify own variable and forward
-        // the computed value to any Variable nodes wired to its orange output.
-        int cur = readRaw(server, targetPlayer, targetNpc, npcLocals, where,
-                node.pointsName, node.pointsShared, node.varLocal, false, 0);
-        int next = VarDataNode453.applyMathOp(cur, node.varOp, node.varValue);
-        writeRaw(server, targetPlayer, targetNpc, npcLocals, where,
+        ValResult operand = resolveVariableOperand(server, targetPlayer, targetNpc, npcLocals,
+                where, graph, node, null);
+        ValResult cur = readTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
+                node.pointsName, node.pointsShared, node.varLocal, false, 0, false, "");
+        ValResult next = computeVariableNext(cur, node.varOp, operand);
+        writeTypedRaw(server, targetPlayer, targetNpc, npcLocals, where,
                 node.pointsName, node.pointsShared, node.varLocal, next);
-        propagateToLinkedVarNodes(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
+        propagateToLinkedVarNodesTyped(server, targetPlayer, targetNpc, npcLocals, where, graph, node.id, next);
     }
 
-    /** Returns {@code node.pointsName}, or a stable internal storage key for unnamed Variable nodes. */
+    private static ValResult evalNodeTextLiteral(
+            String rawLiteral,
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node) {
+        if (rawLiteral == null) return ValResult.ofString("");
+        if (!VarDataNode453.containsPlaceholder(rawLiteral)) {
+            return ValResult.ofString(rawLiteral);
+        }
+        String sub = substituteVarTokens(rawLiteral, server, player, npc, where, graph, node, 0);
+        Integer strict = VarDataNode453.tryParseInt(sub);
+        if (strict != null) return ValResult.ofInt(strict);
+        return ValResult.ofString(sub);
+    }
+
     private static String effectiveVarName(NpcDialogueGraph.Node node) {
         if (node == null) return "";
         if (node.pointsName != null && !node.pointsName.isBlank()) return node.pointsName;
@@ -1000,21 +1691,23 @@ public final class VarScopeStore453 extends SavedData {
                 return tag != null && tag.contains(clean);
             }
             if (where != null && store != null) {
-                return store.hasScopedLocal(where.key(), clean)
+                return store.hasScopedLocalString(where.key(), clean)
+                        || store.hasScopedLocal(where.key(), clean)
                         || store.isInitialized(initKey(clean, false, true, null, where.key()));
             }
             return false;
         }
         UUID pid = shared ? ZERO_UUID : (player == null ? null : player.getUUID());
         if (!shared && pid == null) return false;
-        if (store != null && store.isInitialized(initKey(clean, shared, false, pid, null))) {
-            return true;
+        if (store != null) {
+            if (shared && store.hasSharedString(clean)) return true;
+            if (!shared && store.hasPersonalString(pid, clean)) return true;
+            if (store.isInitialized(initKey(clean, shared, false, pid, null))) return true;
         }
         return server != null && NpcPoints.get(server).get(pid, clean, shared) != 0;
     }
 
-    /** Writes {@code value} to every {@link VarDataNode453} wired downstream of {@code sourceId} (BFS, cycle-safe). */
-    private static void propagateToLinkedVarNodes(
+    private static void propagateToLinkedVarNodesTyped(
             MinecraftServer server,
             ServerPlayer fallbackPlayer,
             GuideNpc hostNpc,
@@ -1022,7 +1715,7 @@ public final class VarScopeStore453 extends SavedData {
             BlockTalk358.Where where,
             NpcDialogueGraph graph,
             int sourceId,
-            int value) {
+            ValResult value) {
         if (graph == null || graph.nodes == null || sourceId < 0) return;
         Set<Integer> visited = new HashSet<>();
         visited.add(sourceId);
@@ -1037,7 +1730,7 @@ public final class VarScopeStore453 extends SavedData {
                 if (!tName.isBlank()) {
                     ServerPlayer tPlayer = resolveNodePlayer(server, fallbackPlayer, hostNpc, where, graph, tgt);
                     GuideNpc tNpc = resolveNodeNpc(hostNpc, graph, tgt);
-                    writeRaw(server, tPlayer, tNpc, npcLocals, where,
+                    writeTypedRaw(server, tPlayer, tNpc, npcLocals, where,
                             tName, tgt.pointsShared, tgt.varLocal, value);
                 }
                 queue.add(tgt.id);
@@ -1076,7 +1769,22 @@ public final class VarScopeStore453 extends SavedData {
             NpcDialogueGraph graph,
             NpcDialogueGraph.Node src,
             int depth) {
-        if (src == null) return 0;
+        ValResult res = readOrangeNodeTyped(server, player, npc, npcLocals, where, graph, src, depth);
+        Integer strict = res.asStrictInt();
+        return strict == null ? 0 : strict;
+    }
+
+    /** Reads full typed value (int or string, with Way 1 persistence + Way 2 live capture fallback). */
+    public static ValResult readOrangeNodeTyped(
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            NpcLocalVarBridge npcLocals,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node src,
+            int depth) {
+        if (src == null) return ValResult.ofInt(0);
         ServerPlayer effPlayer = resolveNodePlayer(server, player, npc, where, graph, src);
         GuideNpc effNpc = resolveNodeNpc(npc, graph, src);
 
@@ -1087,42 +1795,65 @@ public final class VarScopeStore453 extends SavedData {
                 boolean stored = hasStoredValue(server, effPlayer, effNpc, npcLocals, where,
                         effName, src.pointsShared, src.varLocal);
                 if (stored) {
-                    return readRaw(server, effPlayer, effNpc, npcLocals, where,
-                            effName, src.pointsShared, src.varLocal, false, 0);
+                    return readTypedRaw(server, effPlayer, effNpc, npcLocals, where,
+                            effName, src.pointsShared, src.varLocal, false, 0, false, "");
                 }
                 if (depth < 16 && graph != null) {
                     NpcDialogueGraph.Node chained = VarDataNode453.resolveOrangeSource(graph, src);
                     if (chained != null && chained != src) {
-                        return readOrangeNodeValue(server, player, npc, npcLocals, where, graph, chained, depth + 1);
+                        return readOrangeNodeTyped(server, player, npc, npcLocals, where, graph, chained, depth + 1);
                     }
                     NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, src);
                     if (blueVar != null && blueVar != src) {
-                        return readOrangeNodeValue(server, player, npc, npcLocals, where, graph, blueVar, depth + 1);
+                        return readOrangeNodeTyped(server, player, npc, npcLocals, where, graph, blueVar, depth + 1);
                     }
                 }
+                if (isCaptureActive(graph, src)) {
+                    Entity captured = resolveCaptureEntityForNode(server, effPlayer, effNpc, where, graph, src);
+                    if (captured != null) {
+                        String tpl = VarDataNode453.hasTextValue(src) ? VarDataNode453.readTextValue(src) : "";
+                        String s = !tpl.isEmpty()
+                                ? substituteCaptureTemplate(tpl, server, captured, effPlayer, effNpc, where, graph, src)
+                                : entityDisplayName(captured);
+                        if (!s.isEmpty()) return ValResult.ofString(s);
+                    }
+                }
+                if (VarDataNode453.hasTextValue(src)) {
+                    return evalNodeTextLiteral(VarDataNode453.readTextValue(src),
+                            server, effPlayer, effNpc, where, graph, src);
+                }
                 if (hasExplicitName) {
-                    return readRaw(server, effPlayer, effNpc, npcLocals, where,
-                            effName, src.pointsShared, src.varLocal, src.varValue != 0, src.varValue);
+                    return readTypedRaw(server, effPlayer, effNpc, npcLocals, where,
+                            effName, src.pointsShared, src.varLocal, src.varValue != 0, src.varValue, false, "");
                 }
             }
-            return src.varValue;
+            if (VarDataNode453.hasTextValue(src)) {
+                return evalNodeTextLiteral(VarDataNode453.readTextValue(src),
+                        server, effPlayer, effNpc, where, graph, src);
+            }
+            return ValResult.ofInt(src.varValue);
         }
 
         if (src.pointsName != null && !src.pointsName.isBlank()) {
-            return readRaw(server, effPlayer, effNpc, npcLocals, where,
-                    src.pointsName, src.pointsShared, src.varLocal, false, 0);
+            return readTypedRaw(server, effPlayer, effNpc, npcLocals, where,
+                    src.pointsName, src.pointsShared, src.varLocal, false, 0, false, "");
         }
         if (depth < 16 && graph != null) {
             NpcDialogueGraph.Node chained = VarDataNode453.resolveOrangeSource(graph, src);
             if (chained != null && chained != src) {
-                return readOrangeNodeValue(server, player, npc, npcLocals, where, graph, chained, depth + 1);
+                return readOrangeNodeTyped(server, player, npc, npcLocals, where, graph, chained, depth + 1);
             }
         }
-        return src.varValue;
+        if (VarDataNode453.hasTextValue(src)) {
+            return evalNodeTextLiteral(VarDataNode453.readTextValue(src),
+                    server, effPlayer, effNpc, where, graph, src);
+        }
+        return ValResult.ofInt(src.varValue);
     }
 
-    /** Reads left-hand value for {@link NpcDialogueGraph#IF} in an NPC graph. */
-    public static int readIfLeftValueForNpc(
+    // ---- IF (3) condition evaluation across NPC and block/door/chest/trial graphs ----
+
+    private static ValResult readIfLeftTypedForNpc(
             ServerPlayer player,
             Entity contextEntity,
             GuideNpc npc,
@@ -1130,9 +1861,11 @@ public final class VarScopeStore453 extends SavedData {
             NpcDialogueGraph graph,
             NpcDialogueGraph.Node node,
             NpcLocalVarBridge npcLocals) {
-        if (node == null) return fallback;
+        if (node == null) return ValResult.ofInt(fallback);
         MinecraftServer server = player != null ? player.getServer()
-                : (npc != null && npc.level() != null ? npc.level().getServer() : null);
+                : (npc != null && npc.level() != null ? npc.level().getServer()
+                : (contextEntity != null && contextEntity.level() != null
+                        ? contextEntity.level().getServer() : null));
 
         ServerPlayer targetPlayer = player;
         GuideNpc targetNpc = npc;
@@ -1154,57 +1887,35 @@ public final class VarScopeStore453 extends SavedData {
 
         NpcDialogueGraph.Node orangeSrc = VarDataNode453.resolveOrangeSource(graph, node);
         if (orangeSrc != null) {
-            return readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals, null, graph, orangeSrc, 0);
+            return readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals, null, graph, orangeSrc, 0);
         }
         if (node.pointsName != null && !node.pointsName.isBlank()) {
-            int cur = readRaw(server, targetPlayer, targetNpc, npcLocals, null,
-                    node.pointsName, node.pointsShared, node.varLocal, false, 0);
-            if (cur == 0 && npc != null && blueId < 0 && !node.pointsShared && !node.varLocal) {
-                int vp = NpcValueSource290.variablePresence(npc, cleanVarName(node.pointsName));
-                if (vp >= 0) return vp;
+            ValResult cur = readTypedRaw(server, targetPlayer, targetNpc, npcLocals, null,
+                    node.pointsName, node.pointsShared, node.varLocal, false, 0, false, "");
+            if (!cur.exists) {
+                if (npc != null && blueId < 0 && !node.pointsShared && !node.varLocal) {
+                    int vp = NpcValueSource290.variablePresence(npc, cleanVarName(node.pointsName));
+                    if (vp >= 0) return ValResult.ofInt(vp);
+                }
+                ValResult graphCap = tryReadMatchingVarNodeTyped(server, targetPlayer, targetNpc, null,
+                        graph, node.pointsName, node.pointsShared, node.varLocal);
+                if (graphCap != null) return graphCap;
             }
             return cur;
         }
         if (blueVar != null) {
-            return readOrangeNodeValue(server, targetPlayer, targetNpc, npcLocals, null, graph, blueVar, 0);
+            return readOrangeNodeTyped(server, targetPlayer, targetNpc, npcLocals, null, graph, blueVar, 0);
         }
-        return fallback;
+        return ValResult.ofInt(fallback);
     }
 
-    /**
-     * Reads right-hand comparison operand for {@link NpcDialogueGraph#IF} in an NPC graph:
-     * when a {@link VarDataNode453} feeds the blue pin alongside an explicit variable or orange
-     * input, that blue variable supplies a dynamic right-hand value instead of static {@code varCompare}.
-     */
-    public static int readIfRightValueForNpc(
-            ServerPlayer player,
-            Entity contextEntity,
-            GuideNpc npc,
-            NpcDialogueGraph graph,
-            NpcDialogueGraph.Node node) {
-        if (node == null) return 0;
-        NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, node);
-        if (blueVar == null) return node.varCompare;
-        boolean hasLeftSource = VarDataNode453.resolveOrangeSource(graph, node) != null
-                || (node.pointsName != null && !node.pointsName.isBlank());
-        if (!hasLeftSource) return node.varCompare;
-        MinecraftServer server = player != null ? player.getServer()
-                : (npc != null && npc.level() != null ? npc.level().getServer()
-                : (contextEntity != null && contextEntity.level() != null
-                        ? contextEntity.level().getServer() : null));
-        ServerPlayer sp = player != null ? player
-                : (contextEntity instanceof ServerPlayer p ? p : null);
-        return readOrangeNodeValue(server, sp, npc, null, null, graph, blueVar, 0);
-    }
-
-    /** Reads left-hand value for {@link NpcDialogueGraph#IF} in a block/door/chest/trial graph. */
-    public static int readIfLeftValueForBlock(
+    private static ValResult readIfLeftTypedForBlock(
             ServerPlayer actor,
             MinecraftServer server,
             NpcDialogueGraph graph,
             NpcDialogueGraph.Node node,
             BlockTalk358.Where where) {
-        if (node == null) return 0;
+        if (node == null) return ValResult.ofInt(0);
         ServerLevel level = where != null ? where.level()
                 : (actor != null ? actor.serverLevel() : null);
         if (server == null && level != null) server = level.getServer();
@@ -1213,40 +1924,203 @@ public final class VarScopeStore453 extends SavedData {
         ServerPlayer targetPlayer = resolveBlockBluePlayer(level, actor, graph, node, where);
         NpcDialogueGraph.Node orangeSrc = VarDataNode453.resolveOrangeSource(graph, node);
         if (orangeSrc != null) {
-            return readOrangeNodeValue(server, targetPlayer, null, null, where, graph, orangeSrc, 0);
+            return readOrangeNodeTyped(server, targetPlayer, null, null, where, graph, orangeSrc, 0);
         }
         if (node.pointsName != null && !node.pointsName.isBlank()) {
-            return readRaw(server, targetPlayer, null, null, where,
-                    node.pointsName, node.pointsShared, node.varLocal, false, 0);
+            ValResult cur = readTypedRaw(server, targetPlayer, null, null, where,
+                    node.pointsName, node.pointsShared, node.varLocal, false, 0, false, "");
+            if (!cur.exists) {
+                ValResult graphCap = tryReadMatchingVarNodeTyped(server, targetPlayer, null, where,
+                        graph, node.pointsName, node.pointsShared, node.varLocal);
+                if (graphCap != null) return graphCap;
+            }
+            return cur;
         }
         NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, node);
         if (blueVar != null) {
-            return readOrangeNodeValue(server, targetPlayer, null, null, where, graph, blueVar, 0);
+            return readOrangeNodeTyped(server, targetPlayer, null, null, where, graph, blueVar, 0);
         }
-        return 0;
+        return ValResult.ofInt(0);
     }
 
-    /** Dynamic right-hand comparison operand for block/door/chest/trial {@link NpcDialogueGraph#IF}. */
+    private static ValResult tryReadMatchingVarNodeTyped(
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            String rawName,
+            boolean shared,
+            boolean local) {
+        if (graph == null || graph.nodes == null || rawName == null || rawName.isBlank()) return null;
+        String clean = cleanVarName(rawName);
+        for (NpcDialogueGraph.Node n : graph.nodes.values()) {
+            if (!VarDataNode453.isVarDataNode(n)) continue;
+            if (n.pointsName == null || !cleanVarName(n.pointsName).equalsIgnoreCase(clean)) continue;
+            if (n.pointsShared != shared || n.varLocal != local) continue;
+            return readOrangeNodeTyped(server, player, npc, null, where, graph, n, 0);
+        }
+        return null;
+    }
+
+    private static ValResult readIfRightTyped(
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node ifNode) {
+        if (ifNode == null) return ValResult.ofInt(0);
+        NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, ifNode);
+        boolean hasLeftSource = VarDataNode453.resolveOrangeSource(graph, ifNode) != null
+                || (ifNode.pointsName != null && !ifNode.pointsName.isBlank());
+        if (blueVar != null && hasLeftSource) {
+            return readOrangeNodeTyped(server, player, npc, null, where, graph, blueVar, 0);
+        }
+        if (VarDataNode453.hasTextValue(ifNode)) {
+            return evalNodeTextLiteral(VarDataNode453.readTextValue(ifNode),
+                    server, player, npc, where, graph, ifNode);
+        }
+        return ValResult.ofInt(ifNode.varCompare);
+    }
+
+    private static boolean evalTypedComparison(ValResult left, int op, ValResult right,
+            NpcDialogueGraph.Node ifNode) {
+        if (ifNode != null && GraphRanges450.hasRange(ifNode, GraphRanges450.KEY_IF_COMPARE)) {
+            if (op == 0 || op == 1) {
+                Integer num = left.asStrictInt();
+                if (num == null) {
+                    return op != 0;
+                }
+                boolean in = GraphRanges450.inRange(ifNode, GraphRanges450.KEY_IF_COMPARE, num);
+                return op == 0 ? in : !in;
+            }
+            GraphRanges450.rerollNode(ifNode, ThreadLocalRandom.current());
+        }
+
+        if (left.isString || right.isString) {
+            if (!left.isString && left.exists) {
+                Integer rInt = right.asStrictInt();
+                if (rInt != null) {
+                    return evalIntOp(left.intVal, op, rInt);
+                }
+            }
+            if (left.isString && !right.isString) {
+                Integer lInt = left.asStrictInt();
+                if (lInt != null) {
+                    return evalIntOp(lInt, op, right.intVal);
+                }
+            }
+            return VarDataNode453.compareText(left.asText(), op, right.asText());
+        }
+        return evalIntOp(left.intVal, op, right.intVal);
+    }
+
+    private static boolean evalIntOp(int actual, int op, int target) {
+        return switch (op) {
+            case 0 -> actual == target;
+            case 1 -> actual != target;
+            case 2 -> actual >= target;
+            case 3 -> actual > target;
+            case 4 -> actual <= target;
+            case 5 -> actual < target;
+            default -> false;
+        };
+    }
+
+    /** Full typed {@link NpcDialogueGraph#IF} evaluator for NPC graphs. */
+    public static boolean evalIfFullForNpc(
+            ServerPlayer player,
+            Entity contextEntity,
+            GuideNpc npc,
+            int fallback,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node,
+            NpcLocalVarBridge npcLocals) {
+        if (node == null || node.type != NpcDialogueGraph.IF) return true;
+        MinecraftServer server = player != null ? player.getServer()
+                : (npc != null && npc.level() != null ? npc.level().getServer()
+                : (contextEntity != null && contextEntity.level() != null
+                        ? contextEntity.level().getServer() : null));
+        ServerPlayer sp = player != null ? player
+                : (contextEntity instanceof ServerPlayer p ? p : null);
+        ValResult left = readIfLeftTypedForNpc(player, contextEntity, npc, fallback, graph, node, npcLocals);
+        ValResult right = readIfRightTyped(server, sp, npc, null, graph, node);
+        return evalTypedComparison(left, node.varOp, right, node);
+    }
+
+    /** Full typed {@link NpcDialogueGraph#IF} evaluator for block/door/chest/trial graphs. */
+    public static boolean evalIfFullForBlock(
+            ServerPlayer actor,
+            MinecraftServer server,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node,
+            BlockTalk358.Where where) {
+        if (node == null || node.type != NpcDialogueGraph.IF) return true;
+        ServerLevel level = where != null ? where.level()
+                : (actor != null ? actor.serverLevel() : null);
+        if (server == null && level != null) server = level.getServer();
+        if (server == null && actor != null) server = actor.getServer();
+        ValResult left = readIfLeftTypedForBlock(actor, server, graph, node, where);
+        ValResult right = readIfRightTyped(server, actor, null, where, graph, node);
+        return evalTypedComparison(left, node.varOp, right, node);
+    }
+
+    /** Legacy int-returning helpers preserved for full API compatibility. */
+    public static int readIfLeftValueForNpc(
+            ServerPlayer player,
+            Entity contextEntity,
+            GuideNpc npc,
+            int fallback,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node,
+            NpcLocalVarBridge npcLocals) {
+        Integer strict = readIfLeftTypedForNpc(player, contextEntity, npc, fallback, graph, node, npcLocals)
+                .asStrictInt();
+        return strict == null ? 0 : strict;
+    }
+
+    public static int readIfRightValueForNpc(
+            ServerPlayer player,
+            Entity contextEntity,
+            GuideNpc npc,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node) {
+        MinecraftServer server = player != null ? player.getServer()
+                : (npc != null && npc.level() != null ? npc.level().getServer()
+                : (contextEntity != null && contextEntity.level() != null
+                        ? contextEntity.level().getServer() : null));
+        ServerPlayer sp = player != null ? player
+                : (contextEntity instanceof ServerPlayer p ? p : null);
+        Integer strict = readIfRightTyped(server, sp, npc, null, graph, node).asStrictInt();
+        return strict == null ? 0 : strict;
+    }
+
+    public static int readIfLeftValueForBlock(
+            ServerPlayer actor,
+            MinecraftServer server,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node,
+            BlockTalk358.Where where) {
+        Integer strict = readIfLeftTypedForBlock(actor, server, graph, node, where).asStrictInt();
+        return strict == null ? 0 : strict;
+    }
+
     public static int readIfRightValueForBlock(
             ServerPlayer actor,
             MinecraftServer server,
             NpcDialogueGraph graph,
             NpcDialogueGraph.Node node,
             BlockTalk358.Where where) {
-        if (node == null) return 0;
-        NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, node);
-        if (blueVar == null) return node.varCompare;
-        boolean hasLeftSource = VarDataNode453.resolveOrangeSource(graph, node) != null
-                || (node.pointsName != null && !node.pointsName.isBlank());
-        if (!hasLeftSource) return node.varCompare;
         ServerLevel level = where != null ? where.level()
                 : (actor != null ? actor.serverLevel() : null);
         if (server == null && level != null) server = level.getServer();
         if (server == null && actor != null) server = actor.getServer();
-        return readOrangeNodeValue(server, actor, null, null, where, graph, blueVar, 0);
+        Integer strict = readIfRightTyped(server, actor, null, where, graph, node).asStrictInt();
+        return strict == null ? 0 : strict;
     }
 
-    // ---- Placeholder substitution for LINE / BUTTON / TRIGGER / Teleport / Pursuit ----
+    // ---- Placeholder substitution for LINE / BUTTON / TRIGGER / Teleport / Pursuit / CreateBlock ----
 
     private static boolean isReservedPlaceholder(String token) {
         return switch (token) {
@@ -1257,17 +2131,6 @@ public final class VarScopeStore453 extends SavedData {
         };
     }
 
-    /**
-     * Resolves variable tokens inside dialogue lines, choice captions, trigger commands, teleport
-     * targets, and pursuit commands:
-     * <ul>
-     *   <li>If {@code consumerNode} has a {@link VarDataNode453} wired to its blue input: replaces
-     *       {@code %var%}, {@code %value%}, {@code %target_value%}, {@code %var_name%}, and
-     *       {@code %target%} / {@code %target_kind%} / {@code %target_uuid%}.</li>
-     *   <li>Also replaces {@code %<varName>%} tokens for any known local/personal/shared variable
-     *       visible in the current NPC/object/player context.</li>
-     * </ul>
-     */
     public static String substituteVarTokens(
             String text,
             MinecraftServer server,
@@ -1276,40 +2139,50 @@ public final class VarScopeStore453 extends SavedData {
             BlockTalk358.Where where,
             NpcDialogueGraph graph,
             NpcDialogueGraph.Node consumerNode) {
-        if (text == null || text.isEmpty() || text.indexOf('%') < 0) return text;
+        return substituteVarTokens(text, server, player, npc, where, graph, consumerNode, 0);
+    }
+
+    private static String substituteVarTokens(
+            String text,
+            MinecraftServer server,
+            ServerPlayer player,
+            GuideNpc npc,
+            BlockTalk358.Where where,
+            NpcDialogueGraph graph,
+            NpcDialogueGraph.Node consumerNode,
+            int depth) {
+        if (text == null || text.isEmpty() || text.indexOf('%') < 0 || depth > 4) return text;
         if (server == null) {
             if (player != null) server = player.getServer();
             else if (npc != null && npc.level() != null) server = npc.level().getServer();
             else if (where != null && where.level() != null) server = where.level().getServer();
         }
-        String out = text;
         NpcDialogueGraph.Node blueVar = resolveBlueVarNode(graph, consumerNode);
-        int blueVal = 0;
+        ValResult blueRes = null;
         String blueClean = "";
         String blueDisplayName = "";
         if (blueVar != null) {
-            blueVal = readOrangeNodeValue(server, player, npc, null, where, graph, blueVar, 0);
+            blueRes = readOrangeNodeTyped(server, player, npc, null, where, graph, blueVar, 0);
             blueClean = cleanVarName(blueVar.pointsName);
             blueDisplayName = (blueVar.pointsName != null && !blueVar.pointsName.isBlank())
                     ? blueVar.pointsName : ("#" + blueVar.id);
         }
 
-        if (out.indexOf('%') < 0) return out;
         StringBuilder sb = null;
-        int len = out.length();
+        int len = text.length();
         int i = 0;
         while (i < len) {
-            char c = out.charAt(i);
+            char c = text.charAt(i);
             if (c == '%') {
-                int close = out.indexOf('%', i + 1);
-                if (close > i + 1 && close - i - 1 <= 32) {
-                    String rawTok = out.substring(i + 1, close);
-                    String lowerTok = rawTok.toLowerCase(java.util.Locale.ROOT);
+                int close = text.indexOf('%', i + 1);
+                if (close > i + 1 && close - i - 1 <= 40) {
+                    String rawTok = text.substring(i + 1, close);
+                    String lowerTok = rawTok.toLowerCase(Locale.ROOT);
                     String replacement = null;
-                    if (blueVar != null) {
+                    if (blueVar != null && blueRes != null) {
                         if ("var".equals(lowerTok) || "value".equals(lowerTok)
                                 || "target_value".equals(lowerTok) || "target".equals(lowerTok)) {
-                            replacement = String.valueOf(blueVal);
+                            replacement = blueRes.asNumericAwareText();
                         } else if ("var_name".equals(lowerTok)) {
                             replacement = blueDisplayName;
                         } else if ("target_kind".equals(lowerTok)) {
@@ -1317,19 +2190,19 @@ public final class VarScopeStore453 extends SavedData {
                         } else if ("target_uuid".equals(lowerTok)) {
                             replacement = "var:" + blueVar.id;
                         } else if (!blueClean.isEmpty() && cleanVarName(rawTok).equalsIgnoreCase(blueClean)) {
-                            replacement = String.valueOf(blueVal);
+                            replacement = blueRes.asNumericAwareText();
                         }
                     }
                     if (replacement == null && isSimpleVarToken(rawTok) && !isReservedPlaceholder(lowerTok)) {
-                        Integer resolved = lookupNamedVarValue(server, player, npc, where, graph, rawTok);
+                        String resolved = lookupNamedVarDisplay(server, player, npc, where, graph, rawTok, depth);
                         if (resolved != null) {
-                            replacement = String.valueOf(resolved.intValue());
+                            replacement = resolved;
                         }
                     }
                     if (replacement != null) {
                         if (sb == null) {
                             sb = new StringBuilder(len + 16);
-                            sb.append(out, 0, i);
+                            sb.append(text, 0, i);
                         }
                         sb.append(replacement);
                         i = close + 1;
@@ -1340,7 +2213,7 @@ public final class VarScopeStore453 extends SavedData {
             if (sb != null) sb.append(c);
             i++;
         }
-        return sb == null ? out : sb.toString();
+        return sb == null ? text : sb.toString();
     }
 
     /** Convenience substitution using the active {@link TextVarContext} if one is on the thread stack. */
@@ -1369,63 +2242,68 @@ public final class VarScopeStore453 extends SavedData {
     }
 
     private static boolean isSimpleVarToken(String s) {
-        if (s == null || s.isEmpty()) return false;
+        if (s == null || s.isBlank()) return false;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (!Character.isLetterOrDigit(c) && c != '_' && c != '-') return false;
+            if (!Character.isLetterOrDigit(c) && c != '_' && c != '-' && c != ' ') return false;
         }
         return true;
     }
 
-    private static Integer lookupNamedVarValue(
+    private static String lookupNamedVarDisplay(
             MinecraftServer server,
             ServerPlayer player,
             GuideNpc npc,
             BlockTalk358.Where where,
             NpcDialogueGraph graph,
-            String rawName) {
+            String rawName,
+            int depth) {
         String clean = cleanVarName(rawName);
         if (clean.isEmpty()) return null;
 
-        // 1. Direct local storage on the active NPC or block/door/chest/trial
         if (npc != null) {
             CompoundTag tag = getOrCreateNpcLocalTag(npc, false);
-            if (tag != null && tag.contains(clean)) {
-                return tag.getInt(clean);
+            if (tag != null) {
+                if (tag.contains(clean, 8)) return tag.getString(clean);
+                if (tag.contains(clean)) return String.valueOf(tag.getInt(clean));
             }
         }
         VarScopeStore453 store = server == null ? null : get(server);
-        if (where != null && store != null && store.hasScopedLocal(where.key(), clean)) {
-            return store.getScopedLocal(where.key(), clean);
+        if (where != null && store != null) {
+            if (store.hasScopedLocalString(where.key(), clean)) {
+                return store.getScopedLocalString(where.key(), clean);
+            }
+            if (store.hasScopedLocal(where.key(), clean)) {
+                return String.valueOf(store.getScopedLocal(where.key(), clean));
+            }
         }
 
-        // 2. Graph node definition (matches VarDataNode453 scope & default initial value)
         if (graph != null && graph.nodes != null) {
             for (NpcDialogueGraph.Node n : graph.nodes.values()) {
                 if (n == null || n.pointsName == null || n.pointsName.isBlank()) continue;
                 if (cleanVarName(n.pointsName).equalsIgnoreCase(clean)) {
-                    if (server == null) {
-                        return readOrangeNodeValue(null, player, npc, null, where, graph, n, 0);
-                    }
-                    boolean hasInit = VarDataNode453.isVarDataNode(n) && n.varValue != 0;
-                    return readRaw(server, player, npc, null, where,
-                            n.pointsName, n.pointsShared, n.varLocal, hasInit, n.varValue);
+                    ValResult v = readOrangeNodeTyped(server, player, npc, null, where, graph, n, depth + 1);
+                    return v.asNumericAwareText();
                 }
             }
         }
         if (server == null) return null;
 
-        // 3. Player personal or global shared NpcPoints (if registered/used anywhere in world)
-        NpcPoints pts = NpcPoints.get(server);
         if (player != null) {
-            Map<String, Integer> pMap = pts.personalPoints(player.getUUID());
+            if (store != null && store.hasPersonalString(player.getUUID(), clean)) {
+                return store.getPersonalString(player.getUUID(), clean);
+            }
+            Map<String, Integer> pMap = NpcPoints.get(server).personalPoints(player.getUUID());
             if (pMap != null && pMap.containsKey(clean)) {
-                return pMap.get(clean);
+                return String.valueOf(pMap.get(clean));
             }
         }
-        Map<String, Integer> sMap = pts.sharedPoints();
+        if (store != null && store.hasSharedString(clean)) {
+            return store.getSharedString(clean);
+        }
+        Map<String, Integer> sMap = NpcPoints.get(server).sharedPoints();
         if (sMap != null && sMap.containsKey(clean)) {
-            return sMap.get(clean);
+            return String.valueOf(sMap.get(clean));
         }
         return null;
     }

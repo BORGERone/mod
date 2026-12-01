@@ -2,6 +2,7 @@ package dev.settledlands.npc.client;
 
 import dev.settledlands.npc.GraphRanges450;
 import dev.settledlands.npc.NpcDialogueGraph;
+import dev.settledlands.npc.VarDataNode453;
 import dev.settledlands.trial.RangeSpec450;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -135,16 +136,78 @@ public final class GraphRangeUi450 {
         EditBox box = findEditBoxAtY(inspectorWidgets, lblY + 11, 0);
         if (box == null) return;
 
-        String initial = GraphRanges450.getRangeText(node, rangeKey, scalarValue);
+        String initial;
+        boolean supportsText = GraphRanges450.KEY_IF_COMPARE.equals(rangeKey)
+                || GraphRanges450.KEY_VAR_VALUE.equals(rangeKey);
+        if (supportsText && VarDataNode453.hasTextValue(node)) {
+            initial = VarDataNode453.readTextValue(node);
+        } else {
+            initial = GraphRanges450.getRangeText(node, rangeKey, scalarValue);
+        }
         box.setResponder(s -> {});
-        box.setFilter(allowNegative ? SIGNED_INT_RANGE : UNSIGNED_INT_RANGE);
-        box.setMaxLength(16);
-        box.setHint(Component.literal(hint));
-        box.setValue(initial);
-        box.setResponder(raw -> host.settledlands$runPropertyChange450(() -> {
-            int chosen = GraphRanges450.setRangeText(node, rangeKey, raw, scalarValue, minBound, maxBound);
-            fieldSetter.accept(chosen);
-        }));
+        if (supportsText) {
+            box.setFilter(s -> true);
+            box.setMaxLength(VarDataNode453.MAX_TEXT_VALUE_LEN);
+            box.setHint(Component.translatable("gui.settledlands.var453.if_or_math_hint"));
+            box.setValue(initial);
+            box.setResponder(raw -> host.settledlands$runPropertyChange450(() -> {
+                String v = raw == null ? "" : raw;
+                if (v.isEmpty()) {
+                    GraphRanges450.setRangeText(node, rangeKey, "0", 0, minBound, maxBound);
+                    VarDataNode453.clearTextValue(node);
+                    fieldSetter.accept(0);
+                    return;
+                }
+                Integer strict = VarDataNode453.tryParseInt(v);
+                if (strict != null) {
+                    int clamped = Math.max(minBound, Math.min(maxBound, strict));
+                    GraphRanges450.setRangeText(node, rangeKey, String.valueOf(clamped),
+                            clamped, minBound, maxBound);
+                    VarDataNode453.clearTextValue(node);
+                    fieldSetter.accept(clamped);
+                    return;
+                }
+                RangeSpec450.IntRange range = RangeSpec450.tryParseInt(v, minBound, maxBound);
+                if (range != null && range.isRange()) {
+                    VarDataNode453.clearTextValue(node);
+                    int chosen = GraphRanges450.setRangeText(node, rangeKey, v, scalarValue, minBound, maxBound);
+                    fieldSetter.accept(chosen);
+                    return;
+                }
+                GraphRanges450.setRangeText(node, rangeKey, "0", 0, minBound, maxBound);
+                VarDataNode453.writeTextValue(node, v);
+                fieldSetter.accept(0);
+            }));
+        } else {
+            box.setFilter(allowNegative ? SIGNED_INT_RANGE : UNSIGNED_INT_RANGE);
+            box.setMaxLength(16);
+            box.setHint(Component.literal(hint));
+            box.setValue(initial);
+            box.setResponder(raw -> host.settledlands$runPropertyChange450(() -> {
+                int chosen = GraphRanges450.setRangeText(node, rangeKey, raw, scalarValue, minBound, maxBound);
+                fieldSetter.accept(chosen);
+            }));
+        }
+    }
+
+    /** Defensive fallback used by {@link VarDataInspector453} if called before {@code RangeInputs450Mixin}. */
+    public static void ensureScalarTextBoxUnlocked(
+            NpcDialogueGraph.Node node,
+            String rangeKey,
+            String labelKey,
+            int scalarValue,
+            List<?> labels,
+            List<AbstractWidget> inspectorWidgets,
+            Host host,
+            IntConsumer fieldSetter) {
+        if (node == null || labels == null || inspectorWidgets == null || host == null) return;
+        if (!GraphRanges450.KEY_IF_COMPARE.equals(rangeKey)
+                && !GraphRanges450.KEY_VAR_VALUE.equals(rangeKey)) {
+            return;
+        }
+        adaptScalarBox(node, rangeKey, labelKey, scalarValue,
+                -1000000, 1000000, true, "5-10",
+                labels, inspectorWidgets, host, fieldSetter);
     }
 
     private static void collapseRandomRange(

@@ -10,6 +10,7 @@ import dev.settledlands.npc.VarScopeStore453.NpcResolveFrame;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -34,6 +35,16 @@ public abstract class BlueLineNpcMixin459 {
 
     @Unique
     private static final ThreadLocal<Boolean> CHECK_NON_PLAYER = new ThreadLocal<>();
+    @Unique
+    private static final ThreadLocal<Entity> CHECK_HIT_ENTITY = new ThreadLocal<>();
+    @Unique
+    private static final ThreadLocal<Entity> DAMAGE_ENTITY = new ThreadLocal<>();
+
+    @Shadow
+    private static Entity findCheckTarget(GuideNpc npc, ServerLevel level, int filter,
+            int radius, Map cooldowns, long now, long cooldown) {
+        throw new AssertionError();
+    }
 
     @Shadow
     private static int resolveExecutionTarget(ServerPlayer player, GuideNpc npc,
@@ -115,13 +126,25 @@ public abstract class BlueLineNpcMixin459 {
         BlueLineTarget459.popNoEventTarget();
     }
 
-    // ---- CHECK node: mark non-player hits as no-event-target ----
+    // ---- CHECK node: mark non-player hits as no-event-target + capture entity ----
 
     @Inject(method = "tickGraphCheckNodes(Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/Map;)V",
             at = @At("HEAD"), remap = false)
     private static void settledlands$enterCheck459(GuideNpc npc, NpcDialogueGraph graph,
             Map cooldowns, CallbackInfo ci) {
         CHECK_NON_PLAYER.remove();
+        CHECK_HIT_ENTITY.remove();
+    }
+
+    @Redirect(method = "tickGraphCheckNodes(Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/Map;)V",
+            at = @At(value = "INVOKE",
+                    target = "Ldev/settledlands/npc/GuideDialogue;findCheckTarget(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/server/level/ServerLevel;IILjava/util/Map;JJ)Lnet/minecraft/world/entity/Entity;"),
+            remap = false)
+    private static Entity settledlands461$captureCheckTarget(GuideNpc npc, ServerLevel level,
+            int filter, int radius, Map cooldowns, long now, long cooldown) {
+        Entity hit = findCheckTarget(npc, level, filter, radius, cooldowns, now, cooldown);
+        CHECK_HIT_ENTITY.set(hit);
+        return hit;
     }
 
     @Redirect(method = "tickGraphCheckNodes(Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/Map;)V",
@@ -142,10 +165,21 @@ public abstract class BlueLineNpcMixin459 {
             NpcDialogueGraph graph, NpcDialogueGraph.Node node) {
         boolean nonPlayer = Boolean.TRUE.equals(CHECK_NON_PLAYER.get());
         CHECK_NON_PLAYER.remove();
+        Entity hit = CHECK_HIT_ENTITY.get();
+        CHECK_HIT_ENTITY.remove();
+        if (hit == null) hit = player;
         BlueLineTarget459.pushNoEventTarget(nonPlayer);
+        VarScopeStore453.pushCaptureFrame();
         try {
+            if (hit != null && node != null) {
+                VarScopeStore453.recordCapturedEntity(node.id, hit);
+                MinecraftServer srv = npc != null && npc.level() != null
+                        ? npc.level().getServer() : (player != null ? player.getServer() : null);
+                VarScopeStore453.captureFromSourceEvent(srv, npc, null, graph, node.id, hit);
+            }
             triggerCheckChain(npc, player, graph, node);
         } finally {
+            VarScopeStore453.popCaptureFrame();
             BlueLineTarget459.popNoEventTarget();
         }
     }
@@ -155,9 +189,29 @@ public abstract class BlueLineNpcMixin459 {
     private static void settledlands$exitCheck459(GuideNpc npc, NpcDialogueGraph graph,
             Map cooldowns, CallbackInfo ci) {
         CHECK_NON_PLAYER.remove();
+        CHECK_HIT_ENTITY.remove();
     }
 
-    // ---- DAMAGE node: mark non-player damage sources as no-event-target ----
+    // ---- DAMAGE node: mark non-player damage sources as no-event-target + capture damager ----
+
+    @Inject(method = "handleNpcDamaged(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/world/damagesource/DamageSource;FLjava/util/Map;Ldev/settledlands/npc/NpcDialogueGraph;)V",
+            at = @At("HEAD"), remap = false)
+    private static void settledlands461$enterDamage459(GuideNpc npc, DamageSource source,
+            float amount, Map cooldowns, NpcDialogueGraph graph, CallbackInfo ci) {
+        Entity damager = null;
+        if (source != null) {
+            damager = source.getEntity();
+            if (damager == null) damager = source.getDirectEntity();
+        }
+        DAMAGE_ENTITY.set(damager);
+    }
+
+    @Inject(method = "handleNpcDamaged(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/world/damagesource/DamageSource;FLjava/util/Map;Ldev/settledlands/npc/NpcDialogueGraph;)V",
+            at = @At("RETURN"), remap = false)
+    private static void settledlands461$exitDamage459(GuideNpc npc, DamageSource source,
+            float amount, Map cooldowns, NpcDialogueGraph graph, CallbackInfo ci) {
+        DAMAGE_ENTITY.remove();
+    }
 
     @Redirect(method = "handleNpcDamaged(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/world/damagesource/DamageSource;FLjava/util/Map;Ldev/settledlands/npc/NpcDialogueGraph;)V",
             at = @At(value = "INVOKE",
@@ -165,10 +219,20 @@ public abstract class BlueLineNpcMixin459 {
             remap = false)
     private static void settledlands$wrapDamageChain459(GuideNpc npc, ServerPlayer player,
             NpcDialogueGraph graph, NpcDialogueGraph.Node node, boolean playerWasAttacker) {
+        Entity damager = DAMAGE_ENTITY.get();
+        if (damager == null && playerWasAttacker) damager = player;
         BlueLineTarget459.pushNoEventTarget(!playerWasAttacker);
+        VarScopeStore453.pushCaptureFrame();
         try {
+            if (damager != null && node != null) {
+                VarScopeStore453.recordCapturedEntity(node.id, damager);
+                MinecraftServer srv = npc != null && npc.level() != null
+                        ? npc.level().getServer() : (player != null ? player.getServer() : null);
+                VarScopeStore453.captureFromSourceEvent(srv, npc, null, graph, node.id, damager);
+            }
             triggerDamageChain(npc, player, graph, node, playerWasAttacker);
         } finally {
+            VarScopeStore453.popCaptureFrame();
             BlueLineTarget459.popNoEventTarget();
         }
     }

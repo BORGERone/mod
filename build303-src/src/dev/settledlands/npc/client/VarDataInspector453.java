@@ -1,8 +1,10 @@
 package dev.settledlands.npc.client;
 
+import dev.settledlands.npc.GraphRanges450;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
 import dev.settledlands.npc.VarDataNode453;
+import dev.settledlands.npc.VarScopeStore453;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,16 +99,35 @@ public final class VarDataInspector453 {
             addCatalogDropdown(host, node, x, y, width, onPick);
             y += 20;
 
-            // 2. Numeric value (integers only)
+            // 2. Value (integer, text, or %placeholder% template)
             host.settledlands$label453("gui.settledlands.var453.value", x, y);
             y += 11;
-            host.settledlands$numberBox453(
-                    node.varValue, -1_000_000, 1_000_000,
+            String initVal = VarDataNode453.hasTextValue(node)
+                    ? VarDataNode453.readTextValue(node)
+                    : String.valueOf(node.varValue);
+            EditBox valBox = host.settledlands$textBox453(
+                    initVal, VarDataNode453.MAX_TEXT_VALUE_LEN,
                     x, y, width, 16,
                     val -> host.settledlands$propertyChange453(() -> {
-                        node.varValue = val == null ? 0 : val;
+                        String raw = val == null ? "" : val;
+                        if (raw.isEmpty()) {
+                            VarDataNode453.clearTextValue(node);
+                            node.varValue = 0;
+                        } else {
+                            Integer strict = VarDataNode453.tryParseInt(raw);
+                            if (strict != null) {
+                                VarDataNode453.clearTextValue(node);
+                                node.varValue = strict;
+                            } else {
+                                VarDataNode453.writeTextValue(node, raw);
+                                node.varValue = 0;
+                            }
+                        }
                         host.settledlands$changed453();
                     }));
+            if (valBox != null) {
+                valBox.setHint(Component.translatable("gui.settledlands.var453.value_hint"));
+            }
             y += 22;
 
             // 3. Scope selector (Local / Personal / Shared)
@@ -153,6 +174,22 @@ public final class VarDataInspector453 {
                         blueInId).getString();
                 host.settledlands$label453(txt, x, y);
                 y += 12;
+                boolean captureActive = VarScopeStore453.isCaptureActive(graph, node);
+                String modeKey = VarDataNode453.blueModeLabelKey(VarDataNode453.blueModeOf(node));
+                Button modeBtn = host.settledlands$button453(modeKey, x, y, width, 16, () -> {
+                    host.settledlands$remember453();
+                    VarDataNode453.cycleBlueMode(node);
+                    host.settledlands$changed453();
+                    host.settledlands$widgets453();
+                });
+                if (modeBtn != null) {
+                    String tag = Component.translatable(modeKey).getString();
+                    String state = Component.translatable(captureActive
+                            ? "gui.settledlands.var453.bm_state_capture"
+                            : "gui.settledlands.var453.bm_state_owner").getString();
+                    modeBtn.setMessage(Component.literal(tag + " (" + state + ")"));
+                }
+                y += 19;
                 host.settledlands$button453("gui.settledlands.var453.btn_unlink_blue",
                         x, y, width, 16, () -> {
                             host.settledlands$remember453();
@@ -292,6 +329,12 @@ public final class VarDataInspector453 {
         int x = inspectorX + 8;
         int width = Math.max(40, inspectorW - 16);
 
+        if (host instanceof GraphRangeUi450.Host rangeHost) {
+            GraphRangeUi450.ensureScalarTextBoxUnlocked(
+                    node, GraphRanges450.KEY_VAR_VALUE, "gui.settledlands.graph.var_delta",
+                    node.varValue, labels, inspectorWidgets, rangeHost, v -> node.varValue = v);
+        }
+
         // 1. Attach catalog gear button + dropdown under the var_name EditBox
         sidebarHeight = injectCatalogVarPicker(node, x, width, sidebarHeight, labels, inspectorWidgets, host);
 
@@ -406,6 +449,12 @@ public final class VarDataInspector453 {
         ensureCatalogSynced(host);
         int x = inspectorX + 8;
         int width = Math.max(40, inspectorW - 16);
+
+        if (host instanceof GraphRangeUi450.Host rangeHost) {
+            GraphRangeUi450.ensureScalarTextBoxUnlocked(
+                    node, GraphRanges450.KEY_IF_COMPARE, "gui.settledlands.graph.var_compare",
+                    node.varCompare, labels, inspectorWidgets, rangeHost, v -> node.varCompare = v);
+        }
 
         // 1. Attach catalog gear button + dropdown under the var_name EditBox
         sidebarHeight = injectCatalogVarPicker(node, x, width, sidebarHeight, labels, inspectorWidgets, host);
@@ -606,8 +655,13 @@ public final class VarDataInspector453 {
         host.settledlands$remember453();
         node.pointsName = picked.name != null ? picked.name : "";
         VarDataNode453.setScope(node, picked.scope);
-        if (VarDataNode453.isVarDataNode(node) && node.varValue == 0 && picked.value != 0) {
-            node.varValue = picked.value;
+        if (VarDataNode453.isVarDataNode(node)
+                && !VarDataNode453.hasTextValue(node) && node.varValue == 0) {
+            if (picked.isText) {
+                VarDataNode453.writeTextValue(node, picked.textValue);
+            } else if (picked.value != 0) {
+                node.varValue = picked.value;
+            }
         }
         host.settledlands$changed453();
         host.settledlands$widgets453();

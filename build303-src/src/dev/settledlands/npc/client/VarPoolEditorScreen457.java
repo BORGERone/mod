@@ -162,8 +162,8 @@ public final class VarPoolEditorScreen457 extends Screen {
         ry += 28;
         valueBox = addRenderableWidget(new EditBox(this.font, formX, ry, formW, 15,
                 trComp("gui.settledlands.var_catalog.value_label")));
-        valueBox.setMaxLength(12);
-        valueBox.setFilter(VarPoolEditorScreen457::isIntInput);
+        valueBox.setMaxLength(VarDataNode453.MAX_TEXT_VALUE_LEN);
+        valueBox.setHint(trComp("gui.settledlands.var453.value_hint"));
 
         ry += 28;
         buildScopeButtons(ry);
@@ -354,7 +354,7 @@ public final class VarPoolEditorScreen457 extends Screen {
         editingOldOwnerKey = e.ownerKey != null ? e.ownerKey : "";
         formScope = e.scope;
         if (nameBox != null) nameBox.setValue(e.name);
-        if (valueBox != null) valueBox.setValue(String.valueOf(e.value));
+        if (valueBox != null) valueBox.setValue(e.displayValue());
         if (descBox != null) descBox.setValue(e.description != null ? e.description : "");
         deleteArmAt = 0L;
         if (!e.available) {
@@ -382,11 +382,11 @@ public final class VarPoolEditorScreen457 extends Screen {
             statusColor = 0xFFFF7766;
             return;
         }
-        int val = parseIntBox(valueBox, 0);
+        String rawVal = valueBox.getValue();
         int eid = parentScreen != null ? parentScreen.entityId() : VarCatalogClient457.activeEntityId();
         String ownerKey = formScope == VarDataNode453.SCOPE_LOCAL ? VarCatalogClient457.currentOwnerKey() : "";
         selectedKey = formScope + "|" + ownerKey + "|" + clean.toLowerCase(Locale.ROOT);
-        VarCatalogClient457.sendSave(eid, clean, formScope, val,
+        VarCatalogClient457.sendSaveRaw(eid, clean, formScope, rawVal,
                 creatingNew ? "" : editingOldName, editingOldScope, editingOldOwnerKey,
                 descBox != null ? descBox.getValue() : "");
         creatingNew = false;
@@ -410,17 +410,21 @@ public final class VarPoolEditorScreen457 extends Screen {
             statusColor = 0xFFFF7766;
             return;
         }
-        int val = parseIntBox(valueBox, 0);
+        String rawVal = valueBox != null ? valueBox.getValue() : "0";
+        Integer strict = VarDataNode453.tryParseInt(rawVal);
         int eid = parentScreen != null ? parentScreen.entityId() : VarCatalogClient457.activeEntityId();
-        VarCatalogClient457.sendSave(eid, clean, formScope, val,
+        VarCatalogClient457.sendSaveRaw(eid, clean, formScope, rawVal,
                 creatingNew ? "" : editingOldName, editingOldScope, editingOldOwnerKey,
                 descBox != null ? descBox.getValue() : "");
 
         VarCatalogClient457.Entry picked = new VarCatalogClient457.Entry();
         picked.name = clean;
         picked.scope = formScope;
-        picked.value = val;
-        picked.defaultValue = val;
+        picked.isText = strict == null;
+        picked.textValue = picked.isText ? rawVal : "";
+        picked.defaultText = picked.textValue;
+        picked.value = strict != null ? strict : 0;
+        picked.defaultValue = picked.value;
         picked.ownerKey = formScope == VarDataNode453.SCOPE_LOCAL ? VarCatalogClient457.currentOwnerKey() : "";
         picked.ownerLabel = formScope == VarDataNode453.SCOPE_LOCAL ? VarCatalogClient457.currentOwnerLabel() : "";
         picked.description = descBox != null ? descBox.getValue() : "";
@@ -580,7 +584,9 @@ public final class VarPoolEditorScreen457 extends Screen {
                 // Name + value
                 int nameX = listX + 8 + tw;
                 int nameCol = e.available ? 0xFFE9EEF7 : 0xFF7B8291;
-                String valStr = e.available ? String.valueOf(e.value) : "x";
+                String rawValDisp = e.available ? e.displayValue() : "x";
+                int maxValW = Math.max(24, listW / 3);
+                String valStr = ellipsize(rawValDisp, maxValW);
                 int valW = this.font.width(valStr);
                 String ownerSuffix = (e.scope == VarDataNode453.SCOPE_LOCAL && e.ownerLabel != null && !e.ownerLabel.isEmpty())
                         ? (" (" + e.ownerLabel + ")") : "";
@@ -588,11 +594,16 @@ public final class VarPoolEditorScreen457 extends Screen {
                 int availW = Math.max(24, (listX + listW - 14 - valW) - nameX);
                 String trimmed = ellipsize(mainStr, availW);
                 g.drawString(this.font, trimmed, nameX, ry + 5, nameCol, false);
-                g.drawString(this.font, valStr, listX + listW - 10 - valW, ry + 5,
+                int valX = listX + listW - 10 - valW;
+                g.drawString(this.font, valStr, valX, ry + 5,
                         e.available ? 0xFFFFC777 : 0xFFFF7766, false);
 
-                if (hovered && !trimmed.equals(mainStr)) {
-                    rowHoverTip = mainStr;
+                if (hovered) {
+                    if (!valStr.equals(rawValDisp) && mx >= valX) {
+                        rowHoverTip = rawValDisp;
+                    } else if (!trimmed.equals(mainStr)) {
+                        rowHoverTip = mainStr;
+                    }
                 }
             }
         }

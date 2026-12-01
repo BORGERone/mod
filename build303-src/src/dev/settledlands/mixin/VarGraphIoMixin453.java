@@ -4,10 +4,13 @@ import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.RadiusPass354;
 import dev.settledlands.npc.RadiusZone456;
 import dev.settledlands.npc.VarDataNode453;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -23,9 +26,46 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class VarGraphIoMixin453 {
 
     private static final String TAG_ENTITY_INPUT = "ValuePinInput";
+    @Unique
+    private static final ThreadLocal<List<Object[]>> MASK461 = new ThreadLocal<>();
 
     @Shadow
     public abstract NpcDialogueGraph.Node get(int id);
+
+    @Inject(method = "settledlands$errorOriginal()Ljava/lang/String;", at = @At("HEAD"), remap = false)
+    private void settledlands$maskVarInputValidation461(CallbackInfoReturnable<String> cir) {
+        NpcDialogueGraph self = (NpcDialogueGraph) (Object) this;
+        MASK461.remove();
+        if (self.nodes == null || self.nodes.isEmpty()) return;
+        List<Object[]> saved = null;
+        for (NpcDialogueGraph.Node n : self.nodes.values()) {
+            if (n == null || n.varInputNode < 0) continue;
+            NpcDialogueGraph.Node src = get(n.varInputNode);
+            if (src != null && (VarDataNode453.isOrangeSourceNode(src)
+                    || VarDataNode453.isBlueSourceNode(src))) {
+                if (saved == null) saved = new ArrayList<>();
+                saved.add(new Object[] {n, Integer.valueOf(n.varInputNode)});
+                n.varInputNode = -1;
+            }
+        }
+        if (saved != null) {
+            MASK461.set(saved);
+        }
+    }
+
+    @Inject(method = "settledlands$errorOriginal()Ljava/lang/String;", at = @At("RETURN"), remap = false)
+    private void settledlands$restoreVarInputValidation461(CallbackInfoReturnable<String> cir) {
+        List<Object[]> saved = MASK461.get();
+        if (saved == null) return;
+        MASK461.remove();
+        for (int i = 0; i < saved.size(); i++) {
+            Object[] e = saved.get(i);
+            NpcDialogueGraph.Node n = (NpcDialogueGraph.Node) e[0];
+            if (n != null && n.varInputNode < 0) {
+                n.varInputNode = ((Integer) e[1]).intValue();
+            }
+        }
+    }
 
     @Inject(method = "save()Lnet/minecraft/nbt/CompoundTag;", at = @At("RETURN"), remap = false)
     private void settledlands$saveEntityInputs453(CallbackInfoReturnable<CompoundTag> cir) {
