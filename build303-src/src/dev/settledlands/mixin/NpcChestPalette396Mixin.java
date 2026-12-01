@@ -2,6 +2,7 @@ package dev.settledlands.mixin;
 
 import dev.settledlands.chest.ChestGraph396;
 import dev.settledlands.chest.LootPool436;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.TeleportNode424;
 import dev.settledlands.npc.VarDataNode453;
@@ -129,6 +130,22 @@ public abstract class NpcChestPalette396Mixin {
                     this.status = Component.translatable("gui.settledlands.graph.connected").getString();
                 } else {
                     this.status = Component.translatable("gui.settledlands.trial_ctl.added").getString();
+                }
+                this.widgets();
+                this.changed();
+            }
+            return;
+        }
+
+        if (BlockMenu363.isCreateBlockRow(row)) {
+            NpcDialogueGraph.Node created = this.addAt(NpcDialogueGraph.TRIGGER, worldX, worldY);
+            if (created != null) {
+                CreateBlockNode461.applyDefaults(created);
+                if (wireFrom >= 0 && this.graph != null
+                        && this.graph.connect(wireFrom, created.id, wirePort)) {
+                    this.status = Component.translatable("gui.settledlands.graph.connected").getString();
+                } else {
+                    this.status = Component.translatable("gui.settledlands.createblock.added").getString();
                 }
                 this.widgets();
                 this.changed();

@@ -14,6 +14,5 @@ public class Block implements ItemLike {
 
     public StateDefinition<Block, BlockState> getStateDefinition() { return null; }
 
-    @Override
     public Item asItem() { return null; }
 }

@@ -1,6 +1,8 @@
 package dev.settledlands.mixin;
 
 import dev.settledlands.npc.BlueLineTarget459;
+import dev.settledlands.npc.CreateBlockActions461;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.CutsceneCamera;
 import dev.settledlands.npc.GraphRanges450;
 import dev.settledlands.npc.GuideDialogue;
@@ -146,6 +148,11 @@ public abstract class VarExecutionNpcMixin453 {
         if (ok && node != null && node.type == NpcDialogueGraph.VARIABLE) {
             Entity ctx = f == null ? null : f.contextEntity;
             VarScopeStore453.executeVariableForNpc(player, ctx, npc, graph, node, null);
+        }
+        if (ok && f != null && player == null && f.contextEntity == null
+                && !f.nodeHasAttachedRadiusPlayerGate
+                && node != null && CreateBlockNode461.isCreateBlockNode(node)) {
+            CreateBlockActions461.executeNode(null, null, npc, node);
         }
         return ok;
     }
@@ -325,7 +332,9 @@ public abstract class VarExecutionNpcMixin453 {
         NpcDialogueGraph.Node trigNode = EXEC_TRIGGER_NODE.get();
         VarScopeStore453.TextVarContext ctx = VarScopeStore453.peekTextContext();
         String effAction = action;
-        if (effAction != null && effAction.indexOf('%') >= 0) {
+        if (effAction != null && effAction.indexOf('%') >= 0
+                && !CreateBlockNode461.isCreateBlockAction(effAction)
+                && !CreateBlockNode461.isStrippedCreateBlockAction(effAction)) {
             MinecraftServer srv = ctx != null && ctx.server != null ? ctx.server
                     : (player != null ? player.getServer()
                     : (npc != null && npc.level() != null ? npc.level().getServer() : null));
@@ -333,7 +342,17 @@ public abstract class VarExecutionNpcMixin453 {
             ServerPlayer sp = player != null ? player : (entity instanceof ServerPlayer p ? p : null);
             effAction = VarScopeStore453.substituteVarTokens(effAction, srv, sp, npc, null, graph, trigNode);
         }
-        runNodeAction(player, entity, npc, relation, effAction);
+        NpcDialogueGraph.Node prevNode = ctx != null ? ctx.node : null;
+        if (ctx != null) {
+            ctx.node = trigNode;
+        }
+        try {
+            runNodeAction(player, entity, npc, relation, effAction);
+        } finally {
+            if (ctx != null) {
+                ctx.node = prevNode;
+            }
+        }
     }
 
     @Inject(method = "executeGraphTriggers(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/Entity;Ldev/settledlands/npc/GuideNpc;ILdev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;Ljava/util/Set;)V",

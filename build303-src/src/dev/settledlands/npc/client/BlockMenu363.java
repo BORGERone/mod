@@ -2,6 +2,7 @@ package dev.settledlands.npc.client;
 
 import dev.settledlands.chest.LootPool436;
 import dev.settledlands.npc.BlockTrigger351;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.TeleportNode424;
 import dev.settledlands.npc.VarDataNode453;
 import dev.settledlands.trial.TrialControlNode446;
@@ -161,7 +162,7 @@ public final class BlockMenu363 {
      * slots cleanly.</p>
      */
     public static int count() {
-        return rows().length + 3 + (chest ? 1 : 0) + (trial ? 2 : 0);
+        return rows().length + 4 + (chest ? 1 : 0) + (trial ? 2 : 0);
     }
 
     /** True when {@code compact} is the Build 453/456 Variable data node row. */
@@ -179,9 +180,14 @@ public final class BlockMenu363 {
         return compact == rows().length + 1;
     }
 
+    /** True when {@code compact} is the Build 461 «Создать блок» row. */
+    public static boolean isCreateBlockRow(int compact) {
+        return compact == rows().length + 2;
+    }
+
     /** True when {@code compact} is the Build 436 Loot Pool row shown in chest editors. */
     public static boolean isLootPoolRow(int compact) {
-        return chest && compact == rows().length + 2;
+        return chest && compact == rows().length + 3;
     }
 
     /**
@@ -190,7 +196,7 @@ public final class BlockMenu363 {
      */
     public static int trialModuleSlot(int compact) {
         if (!trial) return -1;
-        int base = rows().length + 2 + (chest ? 1 : 0);
+        int base = rows().length + 3 + (chest ? 1 : 0);
         if (compact == base) return TrialModule447.SLOT_MOBS;
         if (compact == base + 1) return TrialModule447.SLOT_REWARDS;
         return -1;
@@ -220,6 +226,9 @@ public final class BlockMenu363 {
         if (isTrialControlRow(compact)) {
             return Component.translatable(TrialControlNode446.MENU_LABEL_KEY).getString();
         }
+        if (isCreateBlockRow(compact)) {
+            return Component.translatable(CreateBlockNode461.MENU_LABEL_KEY).getString();
+        }
         if (isLootPoolRow(compact)) {
             return Component.translatable(LootPool436.MENU_LABEL_KEY).getString();
         }
@@ -241,6 +250,9 @@ public final class BlockMenu363 {
         }
         if (isTrialControlRow(compact)) {
             return TrialControlNode446.ACCENT_COLOR;
+        }
+        if (isCreateBlockRow(compact)) {
+            return CreateBlockNode461.ACCENT_COLOR;
         }
         if (isLootPoolRow(compact)) {
             return LootPool436.ACCENT_COLOR;

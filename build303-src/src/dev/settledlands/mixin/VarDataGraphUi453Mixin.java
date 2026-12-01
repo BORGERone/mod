@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.settledlands.chest.ChestGraph396;
 import dev.settledlands.door.DoorGraph382;
 import dev.settledlands.npc.BlockTrigger351;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
 import dev.settledlands.npc.NpcWirePoints321;
@@ -497,6 +498,8 @@ public abstract class VarDataGraphUi453Mixin implements VarDataInspector453.Host
         if (graph == null || selected < 0) return;
         Node node = graph.get(selected);
         if (node != null && node.special == 0
+                && !CreateBlockNode461.isCreateBlockNode(node)
+                && !PursuitGraphNode272.isPursuitNode(node)
                 && (node.type == NpcDialogueGraph.VARIABLE
                         || node.type == NpcDialogueGraph.IF
                         || node.type == NpcDialogueGraph.LINE

@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Build 459: marks {@link RadiusPass354#timerEvents}, {@link RadiusPass354#timeEvents}, and
@@ -41,12 +42,6 @@ public abstract class BlueLinePassMixin459 {
     @Shadow
     private static ServerPlayer nearestPlayer(ServerLevel level, RadiusPass354.Spot block,
             double range, List players) {
-        throw new AssertionError();
-    }
-
-    @Shadow
-    private static Entity findTarget(ServerLevel level, RadiusPass354.Spot block,
-            int kind, int radius, java.util.Map cooldowns, long now, long cooldown) {
         throw new AssertionError();
     }
 
@@ -151,16 +146,13 @@ public abstract class BlueLinePassMixin459 {
         CHECK_HIT_ENTITY.remove();
     }
 
-    @Redirect(method = "check(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;J)V",
-            at = @At(value = "INVOKE",
-                    target = "Ldev/settledlands/npc/RadiusPass354;findTarget(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;IILjava/util/Map;JJ)Lnet/minecraft/world/entity/Entity;"),
-            remap = false)
-    private static Entity settledlands461$captureRadiusTarget(ServerLevel level,
+    @Inject(method = "findTarget(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;IILjava/util/Map;JJ)Lnet/minecraft/world/entity/Entity;",
+            at = @At("RETURN"), remap = false)
+    private static void settledlands461$captureRadiusTarget(ServerLevel level,
             RadiusPass354.Spot spot, int kind, int radius, java.util.Map cooldowns,
-            long now, long cooldown) {
-        Entity hit = findTarget(level, spot, kind, radius, cooldowns, now, cooldown);
-        CHECK_HIT_ENTITY.set(hit);
-        return hit;
+            long now, long cooldown, CallbackInfoReturnable<Entity> cir) {
+        CHECK_NON_PLAYER.remove();
+        CHECK_HIT_ENTITY.set(cir.getReturnValue());
     }
 
     @Redirect(method = "check(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/RadiusPass354$Spot;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/List;J)V",

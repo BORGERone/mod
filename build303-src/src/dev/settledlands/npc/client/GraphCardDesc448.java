@@ -6,6 +6,7 @@ import dev.settledlands.chest.LootPool436;
 import dev.settledlands.door.DoorGraph382;
 import dev.settledlands.npc.BlockName359;
 import dev.settledlands.npc.BlockTrigger351;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.NpcAutoAi255;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
@@ -56,6 +57,7 @@ public final class GraphCardDesc448 {
             return "gui.settledlands.desc448.card.mod_" + TrialModule447.kindOf(modSlot);
         }
         if (TrialControlNode446.isControlNode(node)) return "gui.settledlands.desc448.card.trial_ctrl";
+        if (CreateBlockNode461.isCreateBlockNode(node)) return "gui.settledlands.desc448.card.createblock";
         if (TeleportNode424.isTeleportNode(node)) return "gui.settledlands.desc448.card.teleport";
         if (LootPool436.isLootPoolNode(node)) return "gui.settledlands.desc448.card.loot_pool";
         if (PursuitGraphNode272.isPursuitNode(node)) return "gui.settledlands.desc448.card.pursuit";

@@ -2,6 +2,7 @@ package dev.settledlands.trial;
 
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.TeleportNode424;
+import dev.settledlands.npc.VarDataNode453;
 import java.util.Locale;
 
 /**

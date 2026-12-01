@@ -57,14 +57,20 @@ public final class VarDataCard453 {
 
         int local = row - first;
         int ry = menu.top + 20 + local * 22;
+        if (ry + 22 > menu.top + menu.height - 2) return;
         int hover = menu.rowAt(mouseX, mouseY);
-        if (hover == row) {
-            graphics.fill(menu.left + 2, ry, menu.left + menu.width - 10, ry + 22, -13351331);
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0D, 0.0D, 600.0D);
+        try {
+            graphics.fill(menu.left + 2, ry, menu.left + menu.width - 10, ry + 22,
+                    hover == row ? -13351331 : -15065049);
+            graphics.fill(menu.left + 8, ry + 6, menu.left + 18, ry + 16, VarDataNode453.PIN_COLOR);
+            String label = Component.translatable(VarDataNode453.MENU_LABEL_KEY).getString();
+            graphics.drawString(font, clip(font, label, menu.width - 36),
+                    menu.left + 24, ry + 7, hover == row ? -1 : -1852043, false);
+        } finally {
+            graphics.pose().popPose();
         }
-        graphics.fill(menu.left + 8, ry + 6, menu.left + 18, ry + 16, VarDataNode453.PIN_COLOR);
-        String label = Component.translatable(VarDataNode453.MENU_LABEL_KEY).getString();
-        graphics.drawString(font, clip(font, label, menu.width - 36),
-                menu.left + 24, ry + 7, hover == row ? -1 : -1852043, false);
     }
 
     // ---- Drawing the Variable node card ("Переменная" / "Variable") ----

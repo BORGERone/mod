@@ -3,6 +3,7 @@ package dev.settledlands.mixin;
 import dev.settledlands.npc.BlockTalk358;
 import dev.settledlands.npc.BlockTrigger351;
 import dev.settledlands.npc.BlueLineTarget459;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.GraphRanges450;
 import dev.settledlands.npc.GuideDialogue;
 import dev.settledlands.npc.NpcDialogueGraph;
@@ -121,7 +122,8 @@ public abstract class VarExecutionBlockMixin453 {
             VarScopeStore453.executeVariableForBlock(player, f.server, f.graph, node, f.where);
         }
         NpcDialogueGraph.Node effNode = node;
-        if (node != null && node.action != null && node.action.indexOf('%') >= 0 && f != null) {
+        if (node != null && node.action != null && node.action.indexOf('%') >= 0 && f != null
+                && !CreateBlockNode461.isCreateBlockNode(node)) {
             String sub = VarScopeStore453.substituteVarTokens(
                     node.action, f.server, player, null, f.where, f.graph, node);
             if (!sub.equals(node.action)) {
@@ -129,7 +131,14 @@ public abstract class VarExecutionBlockMixin453 {
                 effNode.action = sub;
             }
         }
-        act(player, effNode);
+        VarScopeStore453.TextVarContext ctx = VarScopeStore453.peekTextContext();
+        NpcDialogueGraph.Node prevNode = ctx != null ? ctx.node : null;
+        if (ctx != null && node != null) ctx.node = node;
+        try {
+            act(player, effNode);
+        } finally {
+            if (ctx != null) ctx.node = prevNode;
+        }
     }
 
     @Inject(method = "startServerOnly(Lnet/minecraft/server/level/ServerLevel;Ldev/settledlands/npc/NpcDialogueGraph;ILdev/settledlands/npc/BlockTalk358$Where;)I",
@@ -171,7 +180,8 @@ public abstract class VarExecutionBlockMixin453 {
             VarScopeStore453.executeVariableForBlock(null, srv, f.graph, node, f.where);
         }
         NpcDialogueGraph.Node effNode = node;
-        if (node != null && node.action != null && node.action.indexOf('%') >= 0 && f != null) {
+        if (node != null && node.action != null && node.action.indexOf('%') >= 0 && f != null
+                && !CreateBlockNode461.isCreateBlockNode(node)) {
             String sub = VarScopeStore453.substituteVarTokens(
                     node.action, srv, null, null, f.where, f.graph, node);
             if (!sub.equals(node.action)) {
@@ -179,7 +189,14 @@ public abstract class VarExecutionBlockMixin453 {
                 effNode.action = sub;
             }
         }
-        actServerOnly(server, effNode);
+        VarScopeStore453.TextVarContext ctx = VarScopeStore453.peekTextContext();
+        NpcDialogueGraph.Node prevNode = ctx != null ? ctx.node : null;
+        if (ctx != null && node != null) ctx.node = node;
+        try {
+            actServerOnly(server, effNode);
+        } finally {
+            if (ctx != null) ctx.node = prevNode;
+        }
     }
 
     @Redirect(method = "walk(Lnet/minecraft/server/level/ServerPlayer;Ldev/settledlands/npc/NpcDialogueGraph;ILjava/util/Set;Ldev/settledlands/npc/BlockTalk358$Where;[Z)I",

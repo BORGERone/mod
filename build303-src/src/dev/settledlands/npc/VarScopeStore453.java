@@ -744,6 +744,13 @@ public final class VarScopeStore453 extends SavedData {
         captureBlueSource(server, null, where, graph, sourceNodeId, capturedEntity, fallbackPlayer);
     }
 
+    /** Alias used by source-event capture mixins (`BlueLine*Mixin459`, `*CaptureMixin461`). */
+    public static void captureFromSourceEvent(MinecraftServer server, GuideNpc npc,
+            BlockTalk358.Where where, NpcDialogueGraph graph, int sourceNodeId, Entity capturedEntity) {
+        ServerPlayer fallback = capturedEntity instanceof ServerPlayer sp ? sp : null;
+        captureBlueSource(server, npc, where, graph, sourceNodeId, capturedEntity, fallback);
+    }
+
     /**
      * Records {@code capturedEntity} on the active execution stack and immediately persists captured
      * entity names/templates into every listening {@link VarDataNode453} wired from {@code sourceNodeId}.
@@ -2220,14 +2227,25 @@ public final class VarScopeStore453 extends SavedData {
     public static String substituteActiveTextVars(String text, ServerPlayer player, GuideNpc npc) {
         if (text == null || text.isEmpty() || text.indexOf('%') < 0) return text;
         TextVarContext ctx = peekTextContext();
-        MinecraftServer srv = ctx != null ? ctx.server
+        NpcResolveFrame rf = peekResolveFrame();
+        BlockWalkFrame bf = peekBlockWalkFrame();
+        MinecraftServer srv = ctx != null && ctx.server != null ? ctx.server
+                : (bf != null && bf.server != null ? bf.server
                 : (player != null ? player.getServer()
-                : (npc != null && npc.level() != null ? npc.level().getServer() : null));
-        ServerPlayer effPlayer = player != null ? player : (ctx != null ? ctx.player : null);
-        GuideNpc effNpc = npc != null ? npc : (ctx != null ? ctx.npc : null);
-        BlockTalk358.Where where = ctx != null ? ctx.where : null;
-        NpcDialogueGraph graph = ctx != null ? ctx.graph : null;
-        NpcDialogueGraph.Node node = ctx != null ? ctx.node : null;
+                : (npc != null && npc.level() != null ? npc.level().getServer() : null)));
+        ServerPlayer effPlayer = player != null ? player
+                : (ctx != null && ctx.player != null ? ctx.player
+                : (rf != null ? rf.player : null));
+        GuideNpc effNpc = npc != null ? npc
+                : (ctx != null && ctx.npc != null ? ctx.npc
+                : (rf != null ? rf.npc : null));
+        BlockTalk358.Where where = ctx != null && ctx.where != null ? ctx.where
+                : (bf != null ? bf.where : null);
+        NpcDialogueGraph graph = ctx != null && ctx.graph != null ? ctx.graph
+                : (rf != null && rf.graph != null ? rf.graph
+                : (bf != null ? bf.graph : null));
+        NpcDialogueGraph.Node node = ctx != null && ctx.node != null ? ctx.node
+                : (rf != null ? rf.activeNode : null);
         return substituteVarTokens(text, srv, effPlayer, effNpc, where, graph, node);
     }
 

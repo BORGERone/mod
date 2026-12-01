@@ -1,5 +1,6 @@
 package dev.settledlands.mixin;
 
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.GuideNpc;
 import dev.settledlands.npc.NpcActions;
 import dev.settledlands.npc.VarScopeStore453;
@@ -39,7 +40,9 @@ public abstract class VarActionsSubstituteMixin457 {
             at = @At("HEAD"), cancellable = true, remap = false)
     private static void settledlands457$substRun(ServerPlayer player, GuideNpc npc, int relation,
             String action, CallbackInfoReturnable<Boolean> cir) {
-        if (Boolean.TRUE.equals(SUBST_GUARD.get()) || action == null || action.indexOf('%') < 0) return;
+        if (Boolean.TRUE.equals(SUBST_GUARD.get()) || action == null || action.indexOf('%') < 0
+                || CreateBlockNode461.isCreateBlockAction(action)
+                || CreateBlockNode461.isStrippedCreateBlockAction(action)) return;
         String sub = VarScopeStore453.substituteActiveTextVars(action, player, npc);
         if (sub.equals(action)) return;
         SUBST_GUARD.set(Boolean.TRUE);
@@ -54,7 +57,9 @@ public abstract class VarActionsSubstituteMixin457 {
             at = @At("HEAD"), cancellable = true, remap = false)
     private static void settledlands457$substRunSingle(ServerPlayer player, GuideNpc npc, int relation,
             String action, CallbackInfoReturnable<Boolean> cir) {
-        if (Boolean.TRUE.equals(SUBST_GUARD.get()) || action == null || action.indexOf('%') < 0) return;
+        if (Boolean.TRUE.equals(SUBST_GUARD.get()) || action == null || action.indexOf('%') < 0
+                || CreateBlockNode461.isCreateBlockAction(action)
+                || CreateBlockNode461.isStrippedCreateBlockAction(action)) return;
         String sub = VarScopeStore453.substituteActiveTextVars(action, player, npc);
         if (sub.equals(action)) return;
         SUBST_GUARD.set(Boolean.TRUE);
@@ -69,7 +74,9 @@ public abstract class VarActionsSubstituteMixin457 {
             at = @At("HEAD"), cancellable = true, remap = false)
     private static void settledlands457$substRunForEntity(Entity target, GuideNpc npc, int relation,
             String action, CallbackInfoReturnable<Boolean> cir) {
-        if (Boolean.TRUE.equals(SUBST_GUARD.get()) || action == null || action.indexOf('%') < 0) return;
+        if (Boolean.TRUE.equals(SUBST_GUARD.get()) || action == null || action.indexOf('%') < 0
+                || CreateBlockNode461.isCreateBlockAction(action)
+                || CreateBlockNode461.isStrippedCreateBlockAction(action)) return;
         ServerPlayer sp = target instanceof ServerPlayer p ? p : null;
         String sub = VarScopeStore453.substituteActiveTextVars(action, sp, npc);
         if (sub.equals(action)) return;

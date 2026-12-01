@@ -7,6 +7,7 @@ import dev.settledlands.chest.LootPool436;
 import dev.settledlands.door.DoorGraph382;
 import dev.settledlands.npc.BlockName359;
 import dev.settledlands.npc.BlockTrigger351;
+import dev.settledlands.npc.CreateBlockNode461;
 import dev.settledlands.npc.NpcAutoAi255;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
@@ -476,6 +477,10 @@ public final class GraphTooltips448 {
                 return tip("ctx:blk_tc", BlockMenu363.label(row),
                         tr("gui.settledlands.tip448.menu.trial_ctrl"), TrialControlNode446.ACCENT_COLOR);
             }
+            if (BlockMenu363.isCreateBlockRow(row)) {
+                return tip("ctx:blk_cb", BlockMenu363.label(row),
+                        tr("gui.settledlands.tip448.menu.createblock"), CreateBlockNode461.ACCENT_COLOR);
+            }
             if (BlockMenu363.isLootPoolRow(row)) {
                 return tip("ctx:blk_lp", BlockMenu363.label(row),
                         tr("gui.settledlands.tip448.menu.loot_pool"), LootPool436.ACCENT_COLOR);
@@ -525,6 +530,10 @@ public final class GraphTooltips448 {
             return tip("ctx:npc_19", tr(VarDataNode453.MENU_LABEL_KEY),
                     tr("gui.settledlands.tip448.menu.var453"), VarDataNode453.ACCENT_COLOR);
         }
+        if (row == CreateBlockNode461.MENU_ROW) {
+            return tip("ctx:npc_20", tr(CreateBlockNode461.MENU_LABEL_KEY),
+                    tr("gui.settledlands.tip448.menu.createblock"), CreateBlockNode461.ACCENT_COLOR);
+        }
         return null;
     }
 
@@ -565,9 +574,18 @@ public final class GraphTooltips448 {
             return tip("drop:preset:" + idx, entryText,
                     tr("gui.settledlands.tip448.preset." + pIdx), DEFAULT_ACCENT);
         }
-        if ("gui.settledlands.teleport.world".equals(lk)) {
+        if ("gui.settledlands.teleport.world".equals(lk)
+                || "gui.settledlands.createblock.world".equals(lk)) {
             return tip("drop:world:" + idx, entryText,
-                    tr("gui.settledlands.tip448.world_item"), TeleportNode424.ACCENT_COLOR);
+                    tr("gui.settledlands.tip448.world_item"),
+                    "gui.settledlands.createblock.world".equals(lk)
+                            ? CreateBlockNode461.ACCENT_COLOR : TeleportNode424.ACCENT_COLOR);
+        }
+        if ("gui.settledlands.createblock.mode_label".equals(lk)) {
+            String m = CreateBlockNode461.modeByIndex(idx);
+            return tip("drop:cb_mode:" + idx, entryText,
+                    tr("gui.settledlands.tip448.createblock.mode." + m),
+                    CreateBlockNode461.ACCENT_COLOR);
         }
         if ("gui.settledlands.trial.mob_pool.file".equals(lk)) {
             return tip("drop:mp:" + idx, entryText,
@@ -644,6 +662,9 @@ public final class GraphTooltips448 {
         }
         if (TeleportNode424.isTeleportNode(node)) {
             return resolveTeleportWidgetTip(tw);
+        }
+        if (CreateBlockNode461.isCreateBlockNode(node)) {
+            return resolveCreateBlockWidgetTip(node, tw);
         }
         if (LootPool436.isLootPoolNode(node)) {
             return resolveLootPoolWidgetTip(tw);
@@ -933,6 +954,36 @@ public final class GraphTooltips448 {
         return resolveCommonActionButtons(tw.rawKey, col);
     }
 
+    private static Tip resolveCreateBlockWidgetTip(Node node, TrackedWidget tw) {
+        int col = CreateBlockNode461.ACCENT_COLOR;
+        String k = tw.rawKey;
+        String lk = tw.labelKey;
+        if ("gui.settledlands.createblock.block_id".equals(lk)) {
+            return tip("w:cb_blk", tr(lk),
+                    tr("gui.settledlands.tip448.createblock.block_id"), col);
+        }
+        if ("gui.settledlands.createblock.btn_pick".equals(k)) {
+            return tip("w:cb_pick", tr(k),
+                    tr("gui.settledlands.tip448.createblock.btn_pick"), col);
+        }
+        if ("gui.settledlands.createblock.btn_here".equals(k)) {
+            return tip("w:cb_here", tr(k),
+                    tr("gui.settledlands.tip448.createblock.btn_here"), col);
+        }
+        if ("gui.settledlands.var453.btn_unlink_blue".equals(k)) {
+            return tip("w:cb_unlink_blue", tr(k),
+                    tr("gui.settledlands.tip448.createblock.unlink_blue"), col);
+        }
+        if ("gui.settledlands.teleport.x".equals(lk)
+                || "gui.settledlands.teleport.y".equals(lk)
+                || "gui.settledlands.teleport.z".equals(lk)) {
+            return tip("w:cb_coord_" + lk,
+                    tr("gui.settledlands.createblock.coords_hint"),
+                    tr("gui.settledlands.tip448.createblock.coords"), col);
+        }
+        return resolveCommonActionButtons(k, col);
+    }
+
     private static Tip resolveLootPoolWidgetTip(TrackedWidget tw) {
         int col = LootPool436.ACCENT_COLOR;
         String lk = tw.labelKey;
@@ -967,6 +1018,16 @@ public final class GraphTooltips448 {
         if ("gui.settledlands.teleport.world".equals(lk)) {
             return tip("w:drop_world", tr(lk),
                     tr("gui.settledlands.tip448.drop.world"), TeleportNode424.ACCENT_COLOR);
+        }
+        if ("gui.settledlands.createblock.world".equals(lk)) {
+            return tip("w:drop_cb_world", tr(lk),
+                    tr("gui.settledlands.tip448.drop.world"), CreateBlockNode461.ACCENT_COLOR);
+        }
+        if ("gui.settledlands.createblock.mode_label".equals(lk) && node != null) {
+            CreateBlockNode461.Parsed p = CreateBlockNode461.parsedOrDefault(node);
+            return tip("w:drop_cb_mode", tr(CreateBlockNode461.modeKey(p.mode)),
+                    tr("gui.settledlands.tip448.createblock.mode." + p.mode),
+                    CreateBlockNode461.ACCENT_COLOR);
         }
         if ("gui.settledlands.loot_pool.file".equals(lk)) {
             return tip("w:drop_pool", tr(lk),
@@ -1501,6 +1562,13 @@ public final class GraphTooltips448 {
         if (TeleportNode424.isTeleportNode(hit)) {
             return tip("node:" + hit.id, tr(TeleportNode424.TITLE_KEY),
                     tr("gui.settledlands.tip448.node.teleport"), TeleportNode424.ACCENT_COLOR);
+        }
+        if (CreateBlockNode461.isCreateBlockNode(hit)) {
+            CreateBlockNode461.Parsed p = CreateBlockNode461.parsedOrDefault(hit);
+            return tip("node:" + hit.id, tr(CreateBlockNode461.TITLE_KEY),
+                    p.blockSpec + " (" + CreateBlockNode461.summaryCoords(p) + ")\n"
+                            + tr("gui.settledlands.tip448.node.createblock"),
+                    CreateBlockNode461.ACCENT_COLOR);
         }
         if (VarDataNode453.isVarDataNode(hit)) {
             return tip("node:" + hit.id, tr(VarDataNode453.TITLE_KEY),

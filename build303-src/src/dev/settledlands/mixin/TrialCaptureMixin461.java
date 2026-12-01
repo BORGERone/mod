@@ -10,6 +10,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -20,6 +22,12 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  */
 @Mixin(value = TrialGraph446.class, remap = false)
 public abstract class TrialCaptureMixin461 {
+
+    @Shadow
+    private static void runChain(ServerLevel level, BlockPos pos, String key,
+            NpcDialogueGraph graph, NpcDialogueGraph.Node start, ServerPlayer bestPlayer) {
+        throw new AssertionError();
+    }
 
     @Redirect(method = "onStartWave(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Ljava/util/Collection;)V",
             at = @At(value = "INVOKE",
@@ -66,6 +74,7 @@ public abstract class TrialCaptureMixin461 {
         settledlands461$runChainWithCapture(level, pos, key, graph, start, bestPlayer);
     }
 
+    @Unique
     private static boolean settledlands461$evalIfWithCapture(ServerLevel level, BlockPos pos,
             NpcDialogueGraph graph, ServerPlayer bestPlayer) {
         NpcDialogueGraph.Node card = graph != null ? TrialGraph446.trialNode(graph) : null;
@@ -86,6 +95,7 @@ public abstract class TrialCaptureMixin461 {
         return TrialModule447.evaluateAutonomousIfGates(level, pos, graph, bestPlayer);
     }
 
+    @Unique
     private static void settledlands461$runChainWithCapture(ServerLevel level, BlockPos pos,
             String key, NpcDialogueGraph graph, NpcDialogueGraph.Node start, ServerPlayer bestPlayer) {
         NpcDialogueGraph.Node card = graph != null ? TrialGraph446.trialNode(graph) : null;
@@ -97,12 +107,12 @@ public abstract class TrialCaptureMixin461 {
                 VarScopeStore453.recordCapturedEntity(card.id, bestPlayer);
                 VarScopeStore453.captureFromSourceEvent(
                         level.getServer(), null, where, graph, card.id, bestPlayer);
-                TrialGraph446.runChain(level, pos, key, graph, start, bestPlayer);
+                runChain(level, pos, key, graph, start, bestPlayer);
                 return;
             } finally {
                 VarScopeStore453.popCaptureFrame();
             }
         }
-        TrialGraph446.runChain(level, pos, key, graph, start, bestPlayer);
+        runChain(level, pos, key, graph, start, bestPlayer);
     }
 }

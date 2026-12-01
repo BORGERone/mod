@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Build 459: distinguishes autonomous/non-player event flows ({@code TIMER}, {@code TIME},
@@ -39,12 +40,6 @@ public abstract class BlueLineNpcMixin459 {
     private static final ThreadLocal<Entity> CHECK_HIT_ENTITY = new ThreadLocal<>();
     @Unique
     private static final ThreadLocal<Entity> DAMAGE_ENTITY = new ThreadLocal<>();
-
-    @Shadow
-    private static Entity findCheckTarget(GuideNpc npc, ServerLevel level, int filter,
-            int radius, Map cooldowns, long now, long cooldown) {
-        throw new AssertionError();
-    }
 
     @Shadow
     private static int resolveExecutionTarget(ServerPlayer player, GuideNpc npc,
@@ -136,15 +131,13 @@ public abstract class BlueLineNpcMixin459 {
         CHECK_HIT_ENTITY.remove();
     }
 
-    @Redirect(method = "tickGraphCheckNodes(Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/Map;)V",
-            at = @At(value = "INVOKE",
-                    target = "Ldev/settledlands/npc/GuideDialogue;findCheckTarget(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/server/level/ServerLevel;IILjava/util/Map;JJ)Lnet/minecraft/world/entity/Entity;"),
-            remap = false)
-    private static Entity settledlands461$captureCheckTarget(GuideNpc npc, ServerLevel level,
-            int filter, int radius, Map cooldowns, long now, long cooldown) {
-        Entity hit = findCheckTarget(npc, level, filter, radius, cooldowns, now, cooldown);
-        CHECK_HIT_ENTITY.set(hit);
-        return hit;
+    @Inject(method = "findCheckTarget(Ldev/settledlands/npc/GuideNpc;Lnet/minecraft/server/level/ServerLevel;IILjava/util/Map;JJ)Lnet/minecraft/world/entity/Entity;",
+            at = @At("RETURN"), remap = false)
+    private static void settledlands461$captureCheckTarget(GuideNpc npc, ServerLevel level,
+            int filter, int radius, Map cooldowns, long now, long cooldown,
+            CallbackInfoReturnable<Entity> cir) {
+        CHECK_NON_PLAYER.remove();
+        CHECK_HIT_ENTITY.set(cir.getReturnValue());
     }
 
     @Redirect(method = "tickGraphCheckNodes(Ldev/settledlands/npc/GuideNpc;Ldev/settledlands/npc/NpcDialogueGraph;Ljava/util/Map;)V",
