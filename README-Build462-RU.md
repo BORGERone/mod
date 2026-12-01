@@ -87,3 +87,18 @@ NPC-редакторами:
 - Сохранены все фичи Build 453–461: строковые/шаблонные переменные (`tv461:`), синий захват
   (`bm=auto|capture|owner`, `MASK461`), сквозной узел «Создать блок» (`CreateBlockNode461`) во всех 6
   редакторах.
+
+---
+
+## Google Drive (папка релизов `0AB-al7DFuWhEUk9PVA`)
+
+| файл | id | размер |
+|---|---|---|
+| `settledlands-0.8.0-build462-pursuit-block-menu-guard.jar` | `1qS3tKll8-KhSlK3PQAVS3Xo6OaY6quqZ` | 4 621 772 |
+| `SettledLands-Build462-PursuitBlockMenuGuard-Source.zip` | `1Pnge2j1RCacs_jrKdiwbKPHXBnCZwEgk` | 5 737 507 |
+| `README-Build462-RU.md` | `1cul6sOcmqMK4uUKsnoYXwzTJOnvnK71V` | — |
+
+Прямая ссылка на мод: `https://drive.google.com/uc?export=download&id=1qS3tKll8-KhSlK3PQAVS3Xo6OaY6quqZ`
+Прямая ссылка на исходники: `https://drive.google.com/uc?export=download&id=1Pnge2j1RCacs_jrKdiwbKPHXBnCZwEgk`
+
+Git: ветка `arena/8f0837cd-mod`, коммит `85cf26b` (репозиторий `BORGERone/mod`).
