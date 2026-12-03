@@ -122,8 +122,10 @@ public final class TrialConfig446 {
     // Build 465: wave-weight budget. When maxWaveWeight > 0 the wave is limited by the summed spawn
     // COST (weight) of its mobs instead of their count; 0 keeps the legacy count-based behaviour.
     // maxWaveWeightAddedPerPlayer mirrors totalMobsAddedPerPlayer for player scaling.
-    public int maxWaveWeight = 0;
-    public int maxWaveWeightAddedPerPlayer = 0;
+    // Build 467: new spawners default to budget mode (weight 200, +100 per extra player). Existing
+    // saves keep their stored value (including an explicit 0 = legacy count mode).
+    public int maxWaveWeight = 200;
+    public int maxWaveWeightAddedPerPlayer = 100;
     public int simultaneousMobs = 2;
     public int simultaneousMobsAddedPerPlayer = 1;
     public int spawnBatchSize = 1;

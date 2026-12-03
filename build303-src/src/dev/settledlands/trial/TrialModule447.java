@@ -194,8 +194,9 @@ public final class TrialModule447 {
         public int simultaneousMobsAddedPerPlayer = 1;
         public int spawnBatchSize = 1;
         // Build 465: wave-weight budget (0 = legacy count mode).
-        public int maxWaveWeight = 0;
-        public int maxWaveWeightAddedPerPlayer = 0;
+        // Build 467: new modules default to budget mode (weight 200, +100 per extra player).
+        public int maxWaveWeight = 200;
+        public int maxWaveWeightAddedPerPlayer = 100;
         public String totalMobsText = "";
         public String totalMobsAddedPerPlayerText = "";
         public String simultaneousMobsText = "";
@@ -319,12 +320,20 @@ public final class TrialModule447 {
             RangeSpec450.IntRange r = RangeSpec450.parseInt(p[5], d.maxWaveWeight, d.maxWaveWeight, 0, 100000);
             d.maxWaveWeight = r.min;
             d.maxWaveWeightText = r.isRange() ? r.format() : "";
+        } else {
+            // Build 467: legacy wave payloads (pre-465, no budget tokens) keep count mode (0), even
+            // though the default for NEW spawners is now 200. Explicit stored values are untouched.
+            d.maxWaveWeight = 0;
+            d.maxWaveWeightText = "";
         }
         if (p.length >= 7) {
             RangeSpec450.IntRange r = RangeSpec450.parseInt(p[6], d.maxWaveWeightAddedPerPlayer,
                     d.maxWaveWeightAddedPerPlayer, 0, 100000);
             d.maxWaveWeightAddedPerPlayer = r.min;
             d.maxWaveWeightAddedPerPlayerText = r.isRange() ? r.format() : "";
+        } else {
+            d.maxWaveWeightAddedPerPlayer = 0;
+            d.maxWaveWeightAddedPerPlayerText = "";
         }
         return d;
     }

@@ -100,9 +100,20 @@ public final class RadiusZone456 {
                 target.getX(), target.getY(), target.getZ(), radius);
     }
 
+    /** Visual tick period and angular step, mirrored from {@code RadiusPass354}'s circle ring. */
+    private static final long VISUAL_PERIOD = 2L;
+    private static final double RING_STEP = Math.PI / 20.0D;
+    private static final double TAU = Math.PI * 2.0D;
+
     /**
-     * Renders a crisp square particle border around {@code (cx, y + RING_LIFT, cz)} with half-extent
-     * {@code r} blocks so corners and edges of the square zone are immediately readable in world space.
+     * Build 467: renders the square zone border as a ring of particles that <b>travel around the
+     * perimeter</b>, exactly like the circular ring travels around the circle. Previously the square
+     * only had a few slow edge sparks that read as static; now a dense ring of points steps around
+     * the four edges every visual tick, so the motion is clearly visible in square mode too.
+     *
+     * <p>The travel phase uses the same {@code (gameTime / VISUAL_PERIOD) * RING_STEP} clock as the
+     * circle, so both shapes animate at the same speed. Point density scales with the perimeter
+     * (~1 point per block, minimum 12) so the square footprint stays readable at any size.</p>
      */
     public static void drawSquareOutline(ServerLevel level, double cx, double y, double cz,
             int r, long gameTime) {
@@ -110,27 +121,53 @@ public final class RadiusZone456 {
         int clamped = Math.max(1, Math.min(96, r));
         double py = y + RING_LIFT;
         double minX = cx - clamped;
-        double maxX = cx + clamped;
         double minZ = cz - clamped;
-        double maxZ = cz + clamped;
-
-        // 4 anchored corner markers so the square footprint always reads cleanly at any size
-        spark(level, minX, py, minZ);
-        spark(level, maxX, py, minZ);
-        spark(level, maxX, py, maxZ);
-        spark(level, minX, py, maxZ);
-
-        // 3 smoothly sliding particles along each of the 4 edges (12 edge sparks + 4 corners = 16 total)
-        double phase = ((double) (gameTime / 8L) * 0.14D) % 1.0D;
-        double span = clamped * 2.0D;
-        for (int i = 0; i < 3; i++) {
-            double t = (phase + (double) i / 3.0D) % 1.0D;
-            double d = t * span;
-            spark(level, minX + d, py, minZ); // north edge: W -> E
-            spark(level, maxX, py, minZ + d); // east edge:  N -> S
-            spark(level, maxX - d, py, maxZ); // south edge: E -> W
-            spark(level, minX, py, maxZ - d); // west edge:  S -> N
+        double side = clamped * 2.0D;
+        double perimeter = side * 4.0D;
+        int points = Math.max(12, (int) Math.round(perimeter));
+        double phaseFrac = travelPhase(gameTime);
+        for (int i = 0; i < points; i++) {
+            double t = (phaseFrac + (double) i / (double) points) % 1.0D;
+            double[] xz = squareOutlinePoint(minX, minZ, side, t);
+            spark(level, xz[0], py, xz[1]);
         }
+    }
+
+    /**
+     * Normalized travel fraction {@code [0,1)} of the ring at a given game time, on the same clock as
+     * the circular ring ({@code (gameTime / VISUAL_PERIOD) * RING_STEP} radians, wrapped to a turn).
+     */
+    public static double travelPhase(long gameTime) {
+        double phase = ((double) (gameTime / VISUAL_PERIOD) * RING_STEP) % TAU;
+        return phase / TAU;
+    }
+
+    /**
+     * Pure geometry: the {@code (x, z)} point at fraction {@code t} (wrapped to {@code [0,1)}) around a
+     * square perimeter of side {@code side}, starting at the {@code (minX, minZ)} corner and travelling
+     * east → south → west → north back to the start. Headless-testable so the travel can be verified
+     * without a live {@code ServerLevel}.
+     */
+    public static double[] squareOutlinePoint(double minX, double minZ, double side, double t) {
+        double perimeter = side * 4.0D;
+        double frac = ((t % 1.0D) + 1.0D) % 1.0D;
+        double d = frac * perimeter;
+        double x;
+        double z;
+        if (d < side) {
+            x = minX + d;
+            z = minZ;
+        } else if (d < 2.0D * side) {
+            x = minX + side;
+            z = minZ + (d - side);
+        } else if (d < 3.0D * side) {
+            x = minX + side - (d - 2.0D * side);
+            z = minZ + side;
+        } else {
+            x = minX;
+            z = minZ + side - (d - 3.0D * side);
+        }
+        return new double[] {x, z};
     }
 
     private static void spark(ServerLevel level, double x, double y, double z) {
