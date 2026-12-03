@@ -39,7 +39,8 @@ def collect(readme, mixin_sources):
                  ROOT / "build303-src" / "stubs436-src", ROOT / "build303-src" / "stubs438-src",
                  ROOT / "build303-src" / "stubs439-src", ROOT / "build303-src" / "stubs440-src",
                  ROOT / "build303-src" / "stubs443-src", ROOT / "build303-src" / "stubs446-src",
-                 ROOT / "build303-src" / "stubs449-src", ROOT / "build303-src" / "stubs461-src"):
+                 ROOT / "build303-src" / "stubs449-src", ROOT / "build303-src" / "stubs461-src",
+                 ROOT / "build303-src" / "stubs469-src"):
         for path in sorted(base.rglob("*.java")):
             files.append((path.relative_to(ROOT).as_posix(), path))
     for data_dir in (ROOT / "build303-src" / "data416", ROOT / "build303-src" / "data425"):
