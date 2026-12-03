@@ -10,8 +10,9 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
 /**
- * Build 469: inspector sidebar of the «Редстоун сигнал» node - the mode dropdown
- * («импульс» / «непрерывный») the author asked for, plus the stock unlink / delete pair.
+ * Build 469/471: inspector sidebar of the «Редстоун сигнал» node - the direction dropdown
+ * («принимающий» / «отдающий») and the mode dropdown («импульс» / «непрерывный»), each row
+ * carrying its explanation as a hover hint, plus the stock unlink / delete pair.
  *
  * <p>Every callback is made here, so {@code RedstoneInspectorMixin469} carries no synthetic lambda
  * of its own (the rule {@code check_mixin_class.py} enforces).</p>
@@ -52,12 +53,27 @@ public final class RedstoneInspector469 {
         int startIndex = inspectorWidgets.size();
 
         String mode = RedstoneNode469.mode(node);
+        String dir = RedstoneNode469.direction(node);
         NpcDialogueGraphScreen screen = host.settledlands$screen469();
 
         host.settledlands$setBuildingInspector469(true);
         try {
             host.settledlands$label469(RedstoneNode469.TITLE_KEY, x, y);
             y += 16;
+
+            // Build 471: «принимающий» / «отдающий» - what the node does with redstone.
+            host.settledlands$label469(RedstoneNode469.DIRECTION_LABEL_KEY, x, y);
+            y += 11;
+            NpcUi.NpcDropdown dirDrop = NpcUi.dropdown(
+                    x, y, width,
+                    directionDropdownEntries(),
+                    RedstoneNode469.directionIndex(dir),
+                    picked -> host.settledlands$propertyChange469(
+                            () -> RedstoneNode469.setDirection(node,
+                                    RedstoneNode469.directionByIndex(picked))));
+            DropdownTips471.attach(dirDrop, directionDropdownTips());
+            host.settledlands$addDropdown469(dirDrop);
+            y += 26;
 
             host.settledlands$label469(RedstoneNode469.MODE_LABEL_KEY, x, y);
             y += 11;
@@ -67,17 +83,10 @@ public final class RedstoneInspector469 {
                     RedstoneNode469.modeIndex(mode),
                     picked -> host.settledlands$propertyChange469(
                             () -> RedstoneNode469.setMode(node, RedstoneNode469.modeByIndex(picked))));
+            // Build 471: the «Срабатывает один раз...» text is a hover hint on the row now, not a label.
+            DropdownTips471.attach(modeDrop, modeDropdownTips(dir));
             host.settledlands$addDropdown469(modeDrop);
             y += 26;
-
-            host.settledlands$label469(
-                    Component.translatable("gui.settledlands.redstone.hint_"
-                            + RedstoneNode469.normalizeMode(mode)).getString(),
-                    x, y);
-            y += 22;
-
-            y = host.settledlands$incomingIfSection469(node, x, y, width);
-            y += 4;
 
             int half = (width - 4) / 2;
             host.settledlands$button469("gui.settledlands.graph.unlink", x, y, half, 16,
@@ -103,6 +112,34 @@ public final class RedstoneInspector469 {
         List<Component> out = new ArrayList<>(RedstoneNode469.MODES.length);
         for (String m : RedstoneNode469.MODES) {
             out.add(Component.translatable(RedstoneNode469.modeKey(m)));
+        }
+        return out;
+    }
+
+    /** Build 471: one hover hint per mode, worded for the direction the node is set to. */
+    public static List<Component> modeDropdownTips(String direction) {
+        boolean emit = RedstoneNode469.DIR_EMIT.equals(RedstoneNode469.normalizeDirection(direction));
+        List<Component> out = new ArrayList<>(RedstoneNode469.MODES.length);
+        for (String m : RedstoneNode469.MODES) {
+            String key = (emit ? "gui.settledlands.redstone.emithint_" : "gui.settledlands.redstone.hint_")
+                    + RedstoneNode469.normalizeMode(m);
+            out.add(Component.translatable(key));
+        }
+        return out;
+    }
+
+    public static List<Component> directionDropdownEntries() {
+        List<Component> out = new ArrayList<>(RedstoneNode469.DIRECTIONS.length);
+        for (String d : RedstoneNode469.DIRECTIONS) {
+            out.add(Component.translatable(RedstoneNode469.directionKey(d)));
+        }
+        return out;
+    }
+
+    public static List<Component> directionDropdownTips() {
+        List<Component> out = new ArrayList<>(RedstoneNode469.DIRECTIONS.length);
+        for (String d : RedstoneNode469.DIRECTIONS) {
+            out.add(Component.translatable(RedstoneNode469.directionHintKey(d)));
         }
         return out;
     }

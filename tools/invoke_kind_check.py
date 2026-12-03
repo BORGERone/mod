@@ -124,6 +124,24 @@ KNOWN_NEW = {
     # than on ServerLevel, which only inherits the default method.
     "net/minecraft/world/level/SignalGetter.getBestNeighborSignal(Lnet/minecraft/core/BlockPos;)I": {
         "invokeinterface"},               # public interface SignalGetter, int getBestNeighborSignal(BlockPos)
+    # Build 471: the «отдающий» redstone node makes its block a real source, and the dropdown rows get
+    # hover hints. All four are plain public instance methods on *classes* in MC 1.21.1, so
+    # invokevirtual is the right kind; the base jar never called any of them, so there is no earlier
+    # call to copy the kind from. Evidence: the 1.21 Minecraft sources (mojmap names), where
+    #   Level.java:303            public void updateNeighborsAt(BlockPos, Block)
+    #   GuiGraphics.java:920      public void renderTooltip(Font, Component, int, int)
+    #   AbstractWidget.java:287   public int getX()
+    #   AbstractWidget.java:211   public int getWidth()
+    # updateNeighborsAt is deliberately called on a Level-typed reference, the class that declares it,
+    # not on ServerLevel, which only inherits it.
+    "net/minecraft/world/level/Level.updateNeighborsAt(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;)V": {
+        "invokevirtual"},                 # Level is a class; public void updateNeighborsAt(BlockPos, Block)
+    "net/minecraft/client/gui/GuiGraphics.renderTooltip(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;II)V": {
+        "invokevirtual"},                 # GuiGraphics is a class; the Component overload of renderTooltip
+    "net/minecraft/client/gui/components/AbstractWidget.getX()I": {
+        "invokevirtual"},                 # AbstractWidget is a class; public int getX()
+    "net/minecraft/client/gui/components/AbstractWidget.getWidth()I": {
+        "invokevirtual"},                 # AbstractWidget is a class; public int getWidth()
     # Each of these is a *class* in the game (so invokevirtual is the right kind), and the base jar never
     # calls it - there was no marker to place before build 420. The descriptor of each is already in
     # anchor_check.py's UNVERIFIED_EXTERNAL with its own line of evidence; this list adds only the kind.

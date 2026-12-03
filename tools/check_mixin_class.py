@@ -864,6 +864,23 @@ CONFIRMED_EXTERNAL = {
     ("net/minecraft/world/level/SignalGetter", "getBestNeighborSignal",
      "(Lnet/minecraft/core/BlockPos;)I"):
         "Build 469 redstone: strongest neighbour signal 0..15 (SignalGetter#getBestNeighborSignal)",
+    # Build 471, the «отдающий» redstone node and the dropdown hover hints. The base jar never called
+    # any of these three, so there is no earlier call to lean on. Confirmed against the 1.21 Minecraft
+    # sources (mojmap names), where each is a plain public instance method on a class:
+    #   Level.java:303           public void updateNeighborsAt(BlockPos, Block)
+    #   GuiGraphics.java:920     public void renderTooltip(Font, Component, int, int)
+    #   AbstractWidget.java:211  public int getWidth()
+    # Level#updateNeighborsAt is the notification redstone dust itself uses when its power changes
+    # (RedStoneWireBlock calls level.updateNeighborsAt(pos, this)), which is the same call the
+    # emitting node makes to tell its neighbours the block turned on or off.
+    ("net/minecraft/world/level/Level", "updateNeighborsAt",
+     "(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;)V"):
+        "Build 471 emitting redstone: tell the six neighbours the block's signal changed",
+    ("net/minecraft/client/gui/GuiGraphics", "renderTooltip",
+     "(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;II)V"):
+        "Build 471 dropdown hints: the Component overload of GuiGraphics#renderTooltip",
+    ("net/minecraft/client/gui/components/AbstractWidget", "getWidth", "()I"):
+        "Build 471 dropdown hints: popup width, AbstractWidget#getWidth (getX/getY/getHeight already used)",
     # ---------------------------------------------------------------------------------------
     # Build 368, doors. These four are the first game calls this mod makes that no earlier
     # build of the jar already made, so the rule "backed by code that already runs in game"

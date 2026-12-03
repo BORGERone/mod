@@ -9,9 +9,10 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * Build 469: canvas card of the «Редстоун сигнал» node - a <b>red</b> card with a <b>white</b> output
- * port, the colours the author asked for. The card shows the chosen mode («импульс» / «непрерывный»)
- * and where the white output wire goes.
+ * Build 469/471: canvas card of the «Редстоун сигнал» node - a <b>red</b> card with a <b>white</b>
+ * output port, the colours the author asked for. The card shows the direction («принимающий» /
+ * «отдающий»), the mode («импульс» / «непрерывный») and where the white output wire goes. The long
+ * explanation of each mode is a hover hint on the inspector dropdown row, not a line on the card.
  *
  * <p>The output square is the stock 10x10 port at {@code (width - 5, mid)}, so the white-port pass of
  * build 302 ({@code NpcWhitePorts302}) paints it white as well; the input square is deliberately 8x8
@@ -62,16 +63,18 @@ public final class RedstoneCard469 {
                     8, 6, accent, false);
             graphics.drawString(font, idTag, width - 8 - idW, 6, MUTED, false);
 
+            // Build 471: the direction is the first thing to read - does the block listen or emit?
+            String dir = RedstoneNode469.direction(node);
+            boolean emit = RedstoneNode469.isEmit(node);
+            graphics.drawString(font,
+                    clip(font, tr(RedstoneNode469.DIRECTION_LABEL_KEY) + ": "
+                            + tr(RedstoneNode469.directionKey(dir)), textWidth),
+                    8, 30, emit ? LABEL : MUTED, false);
+
             graphics.drawString(font,
                     clip(font, tr(RedstoneNode469.MODE_LABEL_KEY) + ": " + tr(RedstoneNode469.modeKey(mode)),
                             textWidth),
-                    8, 30, LABEL, false);
-
-            String detail = RedstoneNode469.MODE_CONTINUOUS.equals(mode)
-                    ? Component.translatable("gui.settledlands.redstone.card_repeat",
-                            String.valueOf(RedstoneNode469.CONTINUOUS_PERIOD_TICKS / 20)).getString()
-                    : tr("gui.settledlands.redstone.card_edge");
-            graphics.drawString(font, clip(font, detail, textWidth), 8, 46, MUTED, false);
+                    8, 46, LABEL, false);
 
             graphics.fill(8, 62, width - 8, 63, 0xFF283444);
 

@@ -94,7 +94,8 @@ public final class TrialModule447 {
 
     /** Staggered two-column layout left of the hub (660, 247) so all 8 wires flow cleanly without crossing cards. */
     private static final int[] REL_X = { -620, -320, -620, -320, -620, -320, -620, -320 };
-    private static final int[] REL_Y = { -207, -137,  -67,    3,   73,  143,  213,  283 };
+    // Build 471: the white activation card is created on the top row, matching the hub's first pin.
+    private static final int[] REL_Y = { -137, -207,  -67,    3,   73,  143,  213,  283 };
 
     private TrialModule447() {}
 
@@ -1332,6 +1333,9 @@ public final class TrialModule447 {
                 TrialGraph446.writeBlockEntityGraph(targetLevel, targetPos, graph);
             }
         }
+        // Build 471: a «Редстоун сигнал» wired into the white activation card means «spawn now», not
+        // only «here is the radius», so the wave starts once the config above is in place.
+        TrialActivation471.startWaveForModule(targetLevel, graph, mod, player);
         return true;
     }
 

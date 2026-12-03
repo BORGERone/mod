@@ -14,7 +14,8 @@ import net.minecraft.network.chat.Component;
  * Build 446/447: canvas hub card renderer and socket geometry helper for {@link TrialGraph446#TRIAL_TYPE}
  * ({@code 60}).
  *
- * <p>Left-edge input slots ({@code 0..7}, y = 28..154 step 18) receive wires from the 8 specialized
+ * <p>Left-edge input slots ({@code 0..7}, y = 28..154 step 18; build 471 draws the white activation
+ * input on the first row) receive wires from the 8 specialized
  * {@link TrialModule447} cards. Right-edge sockets stay on rows 32/50/68/92:</p>
  * <ul>
  *   <li>{@link #START_PIN_Y} = 32: Старт волны ({@code originStep}, mint green)</li>
@@ -45,14 +46,32 @@ public final class TrialCard446 {
     private static final int LABEL = -5592406;
     private static final int AMBER = -3177856;
     private static final int DIVIDER = 0xFF283444;
-    /** Build 469: the second input is a plain white activation node until a radius is wired in. */
+    /** Build 469/471: the first input is a plain white activation node until something is wired in. */
     private static final int ACTIVATION_WHITE = 0xFFF2F2F2;
     private static final int ACTIVATION_DIM = 0xFF797979;
 
     private TrialCard446() {}
 
+    /**
+     * Build 471: the row each module slot is drawn on. The white activation input (the radius slot)
+     * comes <b>first</b>, the mode slot second, everything else keeps its order. Every reader of the
+     * pin geometry - the card, the socket hit test and the wire endpoints - goes through
+     * {@link #inputPinY}, so they all follow this one table.
+     */
+    private static final int[] ROW_ORDER = {
+        TrialModule447.SLOT_RADIUS, TrialModule447.SLOT_MODE, 2, 3, 4, 5, 6, 7
+    };
+
+    /** The display row of a module slot (0 = topmost input pin). */
+    public static int rowOf(int slot) {
+        for (int r = 0; r < ROW_ORDER.length; r++) {
+            if (ROW_ORDER[r] == slot) return r;
+        }
+        return slot >= 0 && slot < TrialModule447.MODULE_COUNT ? slot : 0;
+    }
+
     public static int inputPinY(int slot) {
-        return INPUT_PIN_Y0 + slot * INPUT_PIN_STEP;
+        return INPUT_PIN_Y0 + rowOf(slot) * INPUT_PIN_STEP;
     }
 
     public static double inputPinScreenX(NpcGraphCanvas canvas, Node hub) {
@@ -100,8 +119,9 @@ public final class TrialCard446 {
                 NpcDialogueGraph.Node module = TrialModule447.connectedModule(graph, node, s);
                 boolean wired = module != null;
                 if (wired) connected++;
-                // Build 469: the second input is the white activation node - no name until a
-                // «В радиусе» is wired into it, and then it is «радиус спавна».
+                // Build 469/471: the white activation node is the FIRST input - no name until a
+                // «В радиусе» is wired into it, and then it is «радиус спавна». A «Редстоун сигнал»
+                // wired into it starts the wave instead.
                 boolean radiusSlot = s == TrialModule447.SLOT_RADIUS;
                 boolean spawnRadius = radiusSlot
                         && TrialModule447.isSpawnRadius(graph, module);

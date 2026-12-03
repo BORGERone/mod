@@ -10,6 +10,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import dev.settledlands.trial.TrialActivation471;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -544,6 +545,14 @@ public final class BlockTrigger351 {
             if (cur == null) return steps;
             steps++;
 
+            // Build 471: a chain that reaches the Trial Spawner card starts a wave. The white input
+            // pin accepts a «Редстоун сигнал» node, so this is how a redstone pulse spawns mobs. The
+            // walk ends here: the hub's own outputs are wave events, not the next step of this chain.
+            if (TrialActivation471.isHubArrival(cur)) {
+                TrialActivation471.startWaveFromChain(player, cur, where);
+                return steps;
+            }
+
             if (cur.type == NpcDialogueGraph.LINE) {
                 // The block's voice: the stock dialogue window with the camera on the block, and the
                 // chain waits for that window to be closed (BlockTalk358#pick continues it). The chat
@@ -584,9 +593,15 @@ public final class BlockTrigger351 {
                 continue;
             }
             if (cur.type == NpcDialogueGraph.TRIGGER) {
-                // Build 469: «Редстоун сигнал» is a source, not a step - the tick pass fires it when the
-                // block is powered, a walk only steps over it, exactly like the four event nodes below.
+                // Build 469: a «принимающий» «Редстоун сигнал» is a source, not a step - the tick pass
+                // fires it when the block is powered, a walk only steps over it.
+                // Build 471: an «отдающий» one is the opposite - the chain arriving here makes the
+                // block itself emit redstone, then walks on.
                 if (RedstoneNode469.isRedstoneNode(cur)) {
+                    if (RedstoneNode469.isEmit(cur) && where != null) {
+                        RedstoneEmit471.trigger(where.level(),
+                                new BlockPos(where.x(), where.y(), where.z()), cur);
+                    }
                     curId = cur.next;
                     continue;
                 }

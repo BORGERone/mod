@@ -642,6 +642,10 @@ public final class RadiusPass354 {
             }
         }
 
+        // Build 471: an «отдающий» redstone node's pulse ends on its own, even if nothing else touches
+        // the block. One sweep per level per tick, and it does nothing at all when no block emits.
+        RedstoneEmit471.tickLevel(level);
+
         for (int i = 0; i < spots.size(); i++) {
             Spot spot = spots.get(i);
             NpcDialogueGraph graph = spot.graph();
@@ -1006,15 +1010,20 @@ public final class RadiusPass354 {
      * dropped back to 0; «непрерывный» keeps firing while the block is powered, at most once every
      * {@link RedstoneNode469#CONTINUOUS_PERIOD_TICKS} ticks. Like the two clocks above, the chain runs
      * for the nearest player in reach - a block graph always speaks to somebody.</p>
+     *
+     * <p>Build 471: only «принимающий» nodes are polled here. An «отдающий» node does the opposite -
+     * the chain walks into it and {@link RedstoneEmit471} powers the block instead.</p>
      */
     private static void redstoneEvents(ServerLevel level, Spot block,
             NpcDialogueGraph graph, List<ServerPlayer> players) {
         if (level == null || block == null || graph == null) return;
-        if (!RedstoneNode469.hasRedstoneNode(graph)) return;
+        if (!RedstoneNode469.hasReceivingNode(graph)) return;
         int power = redstonePower(level, block);
         long now = level.getGameTime();
         for (NpcDialogueGraph.Node node : graph.nodes.values()) {
             if (!RedstoneNode469.isRedstoneNode(node)) continue;
+            // Build 471: an «отдающий» node is a step the chain walks into, not a source to poll.
+            if (RedstoneNode469.isEmit(node)) continue;
             if (node.next < 0 && node.triggers.isEmpty()) continue;
             String key = block.key() + "#" + node.id;
             Integer was = REDSTONE_POWER.get(key);

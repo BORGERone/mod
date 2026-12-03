@@ -1,6 +1,7 @@
 package dev.settledlands.mixin;
 
 import dev.settledlands.npc.NpcDialogueGraph;
+import dev.settledlands.npc.RedstoneNode469;
 import dev.settledlands.npc.TeleportNode424;
 import dev.settledlands.trial.TrialControlNode446;
 import dev.settledlands.trial.TrialGraph446;
@@ -43,6 +44,13 @@ public abstract class TrialControlWiringMixin446 {
             } else {
                 cir.setReturnValue(Boolean.FALSE);
             }
+            return;
+        }
+        // Build 471: a «Редстоун сигнал» may feed the hub's white activation input. Every other wire
+        // into the hub card is still refused - the hub is a card, not a step of a chain.
+        if (toTrialCard && RedstoneNode469.isRedstoneNode(from)) {
+            from.next = toId;
+            cir.setReturnValue(Boolean.TRUE);
             return;
         }
         if (toTrialCard || (toMod && !toPoolMod)) {
