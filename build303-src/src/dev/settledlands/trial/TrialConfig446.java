@@ -28,6 +28,11 @@ public final class TrialConfig446 {
         public String entityId;
         public int weight;
         public String weightRange = "";
+        // Build 465: weight is the spawn COST drawn from the spawner's wave-weight budget; chance is
+        // the manual per-step probability (percent) of picking this mob. chanceRange supports the
+        // universal "min-max" range syntax. Defaults keep legacy pools spawnable (chance 100).
+        public int chancePercent = 100;
+        public String chanceRange = "";
 
         public SpawnEntry() {
             this("minecraft:zombie", 1);
@@ -38,9 +43,16 @@ public final class TrialConfig446 {
         }
 
         public SpawnEntry(String entityId, int weight, String weightRange) {
+            this(entityId, weight, weightRange, 100, "");
+        }
+
+        public SpawnEntry(String entityId, int weight, String weightRange,
+                int chancePercent, String chanceRange) {
             this.entityId = entityId == null ? "minecraft:zombie" : entityId;
             this.weight = weight;
             this.weightRange = weightRange == null ? "" : weightRange;
+            this.chancePercent = chancePercent;
+            this.chanceRange = chanceRange == null ? "" : chanceRange;
         }
 
         public String displayWeight() {
@@ -48,8 +60,13 @@ public final class TrialConfig446 {
                     ? weightRange : Integer.toString(weight);
         }
 
+        public String displayChance() {
+            return (chanceRange != null && !chanceRange.isBlank())
+                    ? chanceRange : Integer.toString(chancePercent);
+        }
+
         public SpawnEntry copy() {
-            return new SpawnEntry(entityId, weight, weightRange);
+            return new SpawnEntry(entityId, weight, weightRange, chancePercent, chanceRange);
         }
     }
 
@@ -102,6 +119,11 @@ public final class TrialConfig446 {
     public int spawnRange = 4;
     public int totalMobs = 6;
     public int totalMobsAddedPerPlayer = 2;
+    // Build 465: wave-weight budget. When maxWaveWeight > 0 the wave is limited by the summed spawn
+    // COST (weight) of its mobs instead of their count; 0 keeps the legacy count-based behaviour.
+    // maxWaveWeightAddedPerPlayer mirrors totalMobsAddedPerPlayer for player scaling.
+    public int maxWaveWeight = 0;
+    public int maxWaveWeightAddedPerPlayer = 0;
     public int simultaneousMobs = 2;
     public int simultaneousMobsAddedPerPlayer = 1;
     public int spawnBatchSize = 1;
@@ -154,6 +176,8 @@ public final class TrialConfig446 {
         c.spawnRange = spawnRange;
         c.totalMobs = totalMobs;
         c.totalMobsAddedPerPlayer = totalMobsAddedPerPlayer;
+        c.maxWaveWeight = maxWaveWeight;
+        c.maxWaveWeightAddedPerPlayer = maxWaveWeightAddedPerPlayer;
         c.simultaneousMobs = simultaneousMobs;
         c.simultaneousMobsAddedPerPlayer = simultaneousMobsAddedPerPlayer;
         c.spawnBatchSize = spawnBatchSize;
@@ -198,6 +222,8 @@ public final class TrialConfig446 {
         this.spawnRange = c.spawnRange;
         this.totalMobs = c.totalMobs;
         this.totalMobsAddedPerPlayer = c.totalMobsAddedPerPlayer;
+        this.maxWaveWeight = c.maxWaveWeight;
+        this.maxWaveWeightAddedPerPlayer = c.maxWaveWeightAddedPerPlayer;
         this.simultaneousMobs = c.simultaneousMobs;
         this.simultaneousMobsAddedPerPlayer = c.simultaneousMobsAddedPerPlayer;
         this.spawnBatchSize = c.spawnBatchSize;
@@ -240,6 +266,8 @@ public final class TrialConfig446 {
         cfg.spawnRange = clamp(cfg.spawnRange, 1, 16);
         cfg.totalMobs = clamp(cfg.totalMobs, 1, 256);
         cfg.totalMobsAddedPerPlayer = clamp(cfg.totalMobsAddedPerPlayer, 0, 64);
+        cfg.maxWaveWeight = clamp(cfg.maxWaveWeight, 0, 100000);
+        cfg.maxWaveWeightAddedPerPlayer = clamp(cfg.maxWaveWeightAddedPerPlayer, 0, 100000);
         cfg.simultaneousMobs = clamp(cfg.simultaneousMobs, 1, 64);
         cfg.simultaneousMobsAddedPerPlayer = clamp(cfg.simultaneousMobsAddedPerPlayer, 0, 32);
         cfg.spawnBatchSize = clamp(cfg.spawnBatchSize, 1, 8);
@@ -272,7 +300,18 @@ public final class TrialConfig446 {
                         w = rr.min;
                     }
                 }
-                cleanMobs.add(new SpawnEntry(id, w, wr));
+                int ch = clamp(e.chancePercent, 0, 100);
+                String cr = "";
+                if (RangeSpec450.hasRangeSeparator(e.chanceRange)) {
+                    RangeSpec450.IntRange rc = RangeSpec450.parseInt(e.chanceRange, ch, ch, 0, 100);
+                    if (rc.isRange()) {
+                        cr = rc.format();
+                        ch = rc.min;
+                    } else {
+                        ch = rc.min;
+                    }
+                }
+                cleanMobs.add(new SpawnEntry(id, w, wr, ch, cr));
             }
         }
         if (cleanMobs.isEmpty()) cleanMobs = defaultMobs();
@@ -362,7 +401,9 @@ public final class TrialConfig446 {
         if (!ranges.isEmpty()) return true;
         if (mobs != null) {
             for (SpawnEntry e : mobs) {
-                if (e != null && e.weightRange != null && !e.weightRange.isBlank()) return true;
+                if (e == null) continue;
+                if (e.weightRange != null && !e.weightRange.isBlank()) return true;
+                if (e.chanceRange != null && !e.chanceRange.isBlank()) return true;
             }
         }
         if (rewards != null) {
@@ -410,6 +451,10 @@ public final class TrialConfig446 {
             out.totalMobs = pickRangeInt(out.ranges.get("totalMobs"), out.totalMobs, 1, 256, rnd);
             out.totalMobsAddedPerPlayer = pickRangeInt(out.ranges.get("totalMobsAddedPerPlayer"),
                     out.totalMobsAddedPerPlayer, 0, 64, rnd);
+            out.maxWaveWeight = pickRangeInt(out.ranges.get("maxWaveWeight"),
+                    out.maxWaveWeight, 0, 100000, rnd);
+            out.maxWaveWeightAddedPerPlayer = pickRangeInt(out.ranges.get("maxWaveWeightAddedPerPlayer"),
+                    out.maxWaveWeightAddedPerPlayer, 0, 100000, rnd);
             out.simultaneousMobs = pickRangeInt(out.ranges.get("simultaneousMobs"), out.simultaneousMobs, 1, 64, rnd);
             out.simultaneousMobsAddedPerPlayer = pickRangeInt(out.ranges.get("simultaneousMobsAddedPerPlayer"),
                     out.simultaneousMobsAddedPerPlayer, 0, 32, rnd);
@@ -438,6 +483,10 @@ public final class TrialConfig446 {
                     e.weight = RangeSpec450.parseInt(e.weightRange, e.weight, e.weight, 1, 100000).pick(rnd);
                     e.weightRange = "";
                 }
+                if (e.chanceRange != null && !e.chanceRange.isBlank()) {
+                    e.chancePercent = RangeSpec450.parseInt(e.chanceRange, e.chancePercent, e.chancePercent, 0, 100).pick(rnd);
+                    e.chanceRange = "";
+                }
             }
         }
         if (out.rewards != null) {
@@ -458,8 +507,8 @@ public final class TrialConfig446 {
     }
 
     public String toResolvedJson(Random rnd) {
-        if (!hasRanges()) return toJson();
-        return resolveRanges(rnd).toJson();
+        TrialConfig446 resolved = hasRanges() ? resolveRanges(rnd) : sanitize(copy());
+        return buildJson(resolved, false);
     }
 
     private static int pickRangeInt(String raw, int fallback, int min, int max, Random rnd) {
@@ -473,6 +522,8 @@ public final class TrialConfig446 {
             case "spawnRange" -> spawnRange = val;
             case "totalMobs" -> totalMobs = val;
             case "totalMobsAddedPerPlayer" -> totalMobsAddedPerPlayer = val;
+            case "maxWaveWeight" -> maxWaveWeight = val;
+            case "maxWaveWeightAddedPerPlayer" -> maxWaveWeightAddedPerPlayer = val;
             case "simultaneousMobs" -> simultaneousMobs = val;
             case "simultaneousMobsAddedPerPlayer" -> simultaneousMobsAddedPerPlayer = val;
             case "spawnBatchSize" -> spawnBatchSize = val;
@@ -586,6 +637,9 @@ public final class TrialConfig446 {
             cfg.spawnRange = asInt(map.get("spawnRange"), cfg.spawnRange);
             cfg.totalMobs = asInt(map.get("totalMobs"), cfg.totalMobs);
             cfg.totalMobsAddedPerPlayer = asInt(map.get("totalMobsAddedPerPlayer"), cfg.totalMobsAddedPerPlayer);
+            cfg.maxWaveWeight = asInt(map.get("maxWaveWeight"), cfg.maxWaveWeight);
+            cfg.maxWaveWeightAddedPerPlayer = asInt(map.get("maxWaveWeightAddedPerPlayer"),
+                    cfg.maxWaveWeightAddedPerPlayer);
             cfg.simultaneousMobs = asInt(map.get("simultaneousMobs"), cfg.simultaneousMobs);
             cfg.simultaneousMobsAddedPerPlayer = asInt(map.get("simultaneousMobsAddedPerPlayer"),
                     cfg.simultaneousMobsAddedPerPlayer);
@@ -619,7 +673,9 @@ public final class TrialConfig446 {
                     String eid = asString(em.get("entityId"), "");
                     int w = asInt(em.get("weight"), 1);
                     String wr = asString(em.get("weightRange"), "");
-                    if (!eid.isEmpty()) mobs.add(new SpawnEntry(eid, w, wr));
+                    int ch = asInt(em.get("chancePercent"), 100);
+                    String cr = asString(em.get("chanceRange"), "");
+                    if (!eid.isEmpty()) mobs.add(new SpawnEntry(eid, w, wr, ch, cr));
                 }
                 cfg.mobs = mobs;
             }
@@ -653,7 +709,16 @@ public final class TrialConfig446 {
     }
 
     public String toJson() {
-        TrialConfig446 c = sanitize(copy());
+        return buildJson(sanitize(copy()), true);
+    }
+
+    /**
+     * Build 465: {@code ext=true} writes the full SettledLands config (mob chance + wave-weight
+     * budget) used for card storage; {@code ext=false} writes only the vanilla Trial Tuner keys so
+     * the JSON handed to {@code SpawnerConfig.fromJson} stays pure (the tuner knows nothing about
+     * mob chance or the weight budget — SettledLands applies those itself via the compat mixin).
+     */
+    private String buildJson(TrialConfig446 c, boolean ext) {
         StringBuilder sb = new StringBuilder(512);
         sb.append('{');
         appendStrField(sb, "mode", c.mode, true);
@@ -661,6 +726,10 @@ public final class TrialConfig446 {
         appendIntField(sb, "spawnRange", c.spawnRange, false);
         appendIntField(sb, "totalMobs", c.totalMobs, false);
         appendIntField(sb, "totalMobsAddedPerPlayer", c.totalMobsAddedPerPlayer, false);
+        if (ext) {
+            appendIntField(sb, "maxWaveWeight", c.maxWaveWeight, false);
+            appendIntField(sb, "maxWaveWeightAddedPerPlayer", c.maxWaveWeightAddedPerPlayer, false);
+        }
         appendIntField(sb, "simultaneousMobs", c.simultaneousMobs, false);
         appendIntField(sb, "simultaneousMobsAddedPerPlayer", c.simultaneousMobsAddedPerPlayer, false);
         appendIntField(sb, "spawnBatchSize", c.spawnBatchSize, false);
@@ -686,6 +755,12 @@ public final class TrialConfig446 {
             appendIntField(sb, "weight", e.weight, false);
             if (e.weightRange != null && !e.weightRange.isBlank()) {
                 appendStrField(sb, "weightRange", e.weightRange, false);
+            }
+            if (ext) {
+                appendIntField(sb, "chancePercent", e.chancePercent, false);
+                if (e.chanceRange != null && !e.chanceRange.isBlank()) {
+                    appendStrField(sb, "chanceRange", e.chanceRange, false);
+                }
             }
             sb.append('}');
         }

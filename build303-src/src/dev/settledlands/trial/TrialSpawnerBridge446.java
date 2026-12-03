@@ -1,5 +1,7 @@
 package dev.settledlands.trial;
 
+import dev.settledlands.npc.NpcDialogueGraph;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -9,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -459,6 +462,93 @@ public final class TrialSpawnerBridge446 {
             }
         }
         return best;
+    }
+
+    // ---- Build 465: wave-weight budget --------------------------------------------
+
+    private static volatile Constructor<?> mTunerSpawnEntryCtor;
+
+    /** Resolves the authoritative SettledLands config for a spawner (mob chance + weight budget). */
+    public static TrialConfig446 readTrialConfig(ServerLevel level, BlockPos pos) {
+        if (level == null || pos == null) return null;
+        try {
+            TrialGraph446Store store = TrialGraph446Store.get(level.getServer());
+            if (store == null) return null;
+            NpcDialogueGraph graph = store.graph(TrialGraph446Store.key(level, pos));
+            if (graph == null) return null;
+            return TrialModule447.compileConfig(graph).resolveRanges(ThreadLocalRandom.current());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Builds the per-wave budget plan at wave start and raises the tuner's count quota to the
+     * budget's upper bound so the count gate never stops a budget wave early. Returns null in
+     * legacy count mode (maxWaveWeight == 0), leaving the tuner's own behaviour untouched.
+     */
+    public static TrialWaveBudget465.Plan buildBudgetPlan(Object be, ServerLevel level, int participants) {
+        if (!isTrialSpawnerBe(be) || level == null) return null;
+        try {
+            TrialConfig446 cfg = readTrialConfig(level, readBlockPos(be));
+            if (cfg == null || cfg.maxWaveWeight <= 0) return null;
+            boolean ominous = TrialConfig446.MODE_OMINOUS.equals(cfg.mode);
+            int budget = TrialWaveBudget465.effectiveBudget(cfg.maxWaveWeight,
+                    cfg.maxWaveWeightAddedPerPlayer, participants, cfg.scaleWithPlayers,
+                    ominous, cfg.ominousMobMultiplier);
+            List<TrialConfig446.SpawnEntry> mobs = cfg.mobs;
+            if (fTargetMobs != null) {
+                fTargetMobs.setInt(be, TrialWaveBudget465.maxMobCount(budget, mobs));
+            }
+            return new TrialWaveBudget465.Plan(true, mobs, budget);
+        } catch (Throwable failure) {
+            warn("buildBudgetPlan failed: " + failure);
+            return null;
+        }
+    }
+
+    /** Absolute-chance pick within the remaining budget; returns a tuner SpawnEntry, or null on a miss. */
+    public static Object pickBudgetMob(TrialWaveBudget465.Plan plan, RandomSource rnd) {
+        if (plan == null || !plan.budgetMode || rnd == null) return null;
+        int idx = TrialWaveBudget465.pickIndex(plan.mobs, plan.remaining, new TrialRandomSource465(rnd));
+        if (idx < 0) return null;
+        TrialConfig446.SpawnEntry e = plan.mobs.get(idx);
+        plan.lastPickWeight = e.weight;
+        return newTunerSpawnEntry(e.entityId, e.weight);
+    }
+
+    /** True when the budget can no longer afford any spawnable mob; forces wave completion. */
+    public static boolean budgetExhausted(Object be, TrialWaveBudget465.Plan plan) {
+        if (plan == null || !plan.budgetMode) return false;
+        if (TrialWaveBudget465.hasCandidate(plan.mobs, plan.remaining)) return false;
+        try {
+            if (fTargetMobs != null && fSpawnedTotal != null) {
+                fTargetMobs.setInt(be, fSpawnedTotal.getInt(be));
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    /** Draws the chosen mob's cost from the remaining budget after a successful spawn. */
+    public static void commitBudgetSpawn(TrialWaveBudget465.Plan plan) {
+        if (plan == null || !plan.budgetMode) return;
+        plan.remaining = Math.max(0, plan.remaining - Math.max(0, plan.lastPickWeight));
+    }
+
+    private static Object newTunerSpawnEntry(String entityId, int weight) {
+        try {
+            Constructor<?> ctor = mTunerSpawnEntryCtor;
+            if (ctor == null) {
+                Class<?> sc = Class.forName("dev.arena.trialtuner.config.SpawnerConfig$SpawnEntry");
+                ctor = sc.getDeclaredConstructor(String.class, int.class);
+                ctor.setAccessible(true);
+                mTunerSpawnEntryCtor = ctor;
+            }
+            return ctor.newInstance(entityId, Integer.valueOf(weight));
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static void warn(String msg) {
