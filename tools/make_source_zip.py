@@ -24,7 +24,9 @@ def collect(readme, mixin_sources):
         path = ROOT / readme
         if not path.is_file():
             raise SystemExit("no such readme: %s" % path)
-        files.append((readme, path))
+        # Store the readme under its own name, so a readme prepared outside the repo (an absolute
+        # path) does not end up inside the archive as a full filesystem path.
+        files.append((pathlib.Path(readme).name, path))
     for pattern, base in (("*.py", ROOT / "tools"), ("*", ROOT / "tools" / "dungeon"),
                           ("*.java", ROOT / "tools" / "tests"), ("*", ROOT / "tools" / "vendor")):
         for path in sorted(base.glob(pattern)):
@@ -40,7 +42,8 @@ def collect(readme, mixin_sources):
                  ROOT / "build303-src" / "stubs439-src", ROOT / "build303-src" / "stubs440-src",
                  ROOT / "build303-src" / "stubs443-src", ROOT / "build303-src" / "stubs446-src",
                  ROOT / "build303-src" / "stubs449-src", ROOT / "build303-src" / "stubs461-src",
-                 ROOT / "build303-src" / "stubs469-src"):
+                 ROOT / "build303-src" / "stubs469-src",
+                 ROOT / "build303-src" / "stubs471-src"):
         for path in sorted(base.rglob("*.java")):
             files.append((path.relative_to(ROOT).as_posix(), path))
     for data_dir in (ROOT / "build303-src" / "data416", ROOT / "build303-src" / "data425"):
