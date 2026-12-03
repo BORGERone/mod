@@ -3,6 +3,7 @@ package dev.settledlands.npc.client;
 import dev.settledlands.chest.LootPool436;
 import dev.settledlands.npc.BlockTrigger351;
 import dev.settledlands.npc.CreateBlockNode461;
+import dev.settledlands.npc.RedstoneNode469;
 import dev.settledlands.npc.TeleportNode424;
 import dev.settledlands.npc.VarDataNode453;
 import dev.settledlands.trial.TrialControlNode446;
@@ -162,11 +163,22 @@ public final class BlockMenu363 {
      * slots cleanly.</p>
      */
     public static int count() {
-        return rows().length + 4 + (chest ? 1 : 0) + (trial ? 2 : 0);
+        return rows().length + 5 + (chest ? 1 : 0) + (trial ? 2 : 0);
     }
 
-    /** True when {@code compact} is the Build 453/456 Variable data node row. */
+    /**
+     * True when {@code compact} is the Build 453/456 Variable data node row.
+     *
+     * <p>Build 469 appends «Редстоун сигнал» <b>after</b> this row, so this answer is now computed
+     * from the rows that come before it rather than from {@link #count()}: every row index earlier
+     * builds handed out - including this one - keeps pointing at the same node.</p>
+     */
     public static boolean isVarDataRow(int compact) {
+        return compact == rows().length + 3 + (chest ? 1 : 0) + (trial ? 2 : 0);
+    }
+
+    /** Build 469: the «Редстоун сигнал» row, appended last so no earlier row index moves. */
+    public static boolean isRedstoneRow(int compact) {
         return compact == count() - 1;
     }
 
@@ -232,6 +244,9 @@ public final class BlockMenu363 {
         if (isLootPoolRow(compact)) {
             return Component.translatable(LootPool436.MENU_LABEL_KEY).getString();
         }
+        if (isRedstoneRow(compact)) {
+            return Component.translatable(RedstoneNode469.MENU_LABEL_KEY).getString();
+        }
         if (isVarDataRow(compact)) {
             return Component.translatable(VarDataNode453.MENU_LABEL_KEY).getString();
         }
@@ -256,6 +271,9 @@ public final class BlockMenu363 {
         }
         if (isLootPoolRow(compact)) {
             return LootPool436.ACCENT_COLOR;
+        }
+        if (isRedstoneRow(compact)) {
+            return RedstoneNode469.ACCENT_COLOR;
         }
         if (isVarDataRow(compact)) {
             return VarDataNode453.ACCENT_COLOR;

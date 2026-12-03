@@ -173,7 +173,7 @@ def verify_build468_bytecode(jar_path: pathlib.Path, errors: list) -> None:
                        b"RadiusHeight468", b"drawSquareOutline"):
             if marker not in zone:
                 errors.append(f"RadiusZone456 missing {marker.decode()}")
-        if b"dev/settledlands/npc/RadiusZone456$ZoneHeightHost.class" not in zf.namelist():
+        if "dev/settledlands/npc/RadiusZone456$ZoneHeightHost.class" not in zf.namelist():
             errors.append("RadiusZone456$ZoneHeightHost interface missing")
         node_mixin = zf.read("dev/settledlands/mixin/RadiusZoneNodeMixin456.class")
         for marker in (b"settledlands$radiusHeight468", b"settledlands$setRadiusHeight468"):

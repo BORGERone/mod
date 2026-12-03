@@ -1,0 +1,1 @@
+fcd08fa85341547e22d3dbafdc89744a6b45051abd1e82edfbfbf0b409dd3595  settledlands-0.8.0-build469-trial-activation-redstone-signal.jar

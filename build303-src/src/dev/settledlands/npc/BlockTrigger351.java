@@ -584,6 +584,12 @@ public final class BlockTrigger351 {
                 continue;
             }
             if (cur.type == NpcDialogueGraph.TRIGGER) {
+                // Build 469: «Редстоун сигнал» is a source, not a step - the tick pass fires it when the
+                // block is powered, a walk only steps over it, exactly like the four event nodes below.
+                if (RedstoneNode469.isRedstoneNode(cur)) {
+                    curId = cur.next;
+                    continue;
+                }
                 act(player, cur);
                 fireTriggers(player, graph, cur, visited);
                 curId = cur.next;
@@ -699,6 +705,9 @@ public final class BlockTrigger351 {
 
     private static void act(ServerPlayer player, NpcDialogueGraph.Node node) {
         if (node.action == null || node.action.isBlank()) return;
+        // Build 469: a «Редстоун сигнал» node carries its mode in the action string. That string is
+        // configuration, not a command - the pass fires the node, nothing runs it as an action.
+        if (RedstoneNode469.isRedstoneAction(node.action)) return;
         try {
             // No NPC: the block has no body, and NpcActions handles that by using the player as the
             // command source, so @p in the action is the player who clicked.

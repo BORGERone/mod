@@ -771,6 +771,11 @@ CONFIRMED_EXTERNAL_CLASSES = {
         "Build 443: MC 1.21.1 net.minecraft.world.level.block.entity.ChiseledBookShelfBlockEntity",
     "net/minecraft/world/level/block/entity/LecternBlockEntity":
         "Build 443: MC 1.21.1 net.minecraft.world.level.block.entity.LecternBlockEntity",
+    "net/minecraft/world/level/SignalGetter":
+        "Build 469: MC 1.21.1 net.minecraft.world.level.SignalGetter - the interface that carries "
+        "the redstone reads since 1.19.4; Level and ServerLevel both implement it (NeoForge 1.21.1 "
+        "javadoc for Level / ServerLevel lists getBestNeighborSignal under 'Methods inherited from "
+        "interface net.minecraft.world.level.SignalGetter')",
 }
 
 
@@ -848,6 +853,17 @@ def external_class_refs(classes):
 #   reading the wrapping constructor, and the client died with NoSuchMethodError on the first frame. A new
 #   external member is confirmed only when the evidence shows the exact shape, not the name.
 CONFIRMED_EXTERNAL = {
+    # Build 469, the «Редстоун сигнал» node. Nothing in the base jar reads redstone, so the rule
+    # "backed by a call the base jar already makes" cannot be met here. Confirmed against the
+    # published NeoForge 1.21.1 javadoc instead: Level and ServerLevel both list
+    # getBestNeighborSignal under "Methods inherited from interface
+    # net.minecraft.world.level.SignalGetter", and the 1.19.4 migration primer records the move of
+    # hasNeighborSignal / getBestNeighborSignal / getSignal / getDirectSignalTo from Level onto that
+    # interface. The call is therefore compiled as invokeinterface on SignalGetter itself - the
+    # interface that really declares it - and not as invokevirtual on a class that only inherits it.
+    ("net/minecraft/world/level/SignalGetter", "getBestNeighborSignal",
+     "(Lnet/minecraft/core/BlockPos;)I"):
+        "Build 469 redstone: strongest neighbour signal 0..15 (SignalGetter#getBestNeighborSignal)",
     # ---------------------------------------------------------------------------------------
     # Build 368, doors. These four are the first game calls this mod makes that no earlier
     # build of the jar already made, so the rule "backed by code that already runs in game"

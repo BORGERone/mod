@@ -113,6 +113,17 @@ def jar_calls(path):
 # game resolves through a class the base jar reaches by its *declaring* type, so the kind is the only thing
 # that differs; both are listed rather than guessed at.
 KNOWN_NEW = {
+    # Build 469: the «Редстоун сигнал» node reads the redstone power reaching a block. Nothing in the
+    # base jar reads redstone at all, so there is no earlier call to copy the kind from.
+    # SignalGetter is an *interface* (public interface net.minecraft.world.level.SignalGetter), so
+    # invokeinterface is the only correct kind. Evidence: the NeoForge 1.21.1 javadoc for Level and
+    # for ServerLevel both list getBestNeighborSignal under "Methods inherited from interface
+    # net.minecraft.world.level.SignalGetter", and the 1.19.4 -> 1.20 migration primer records the
+    # move of hasNeighborSignal / getBestNeighborSignal / getSignal / getDirectSignalTo off Level and
+    # onto that interface. The call is deliberately made on SignalGetter, the declaring type, rather
+    # than on ServerLevel, which only inherits the default method.
+    "net/minecraft/world/level/SignalGetter.getBestNeighborSignal(Lnet/minecraft/core/BlockPos;)I": {
+        "invokeinterface"},               # public interface SignalGetter, int getBestNeighborSignal(BlockPos)
     # Each of these is a *class* in the game (so invokevirtual is the right kind), and the base jar never
     # calls it - there was no marker to place before build 420. The descriptor of each is already in
     # anchor_check.py's UNVERIFIED_EXTERNAL with its own line of evidence; this list adds only the kind.

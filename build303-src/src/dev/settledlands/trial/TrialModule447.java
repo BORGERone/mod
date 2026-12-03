@@ -5,6 +5,7 @@ import dev.settledlands.chest.LootPoolManager436;
 import dev.settledlands.npc.BlockTalk358;
 import dev.settledlands.npc.BlockTrigger351;
 import dev.settledlands.npc.NpcDialogueGraph;
+import dev.settledlands.npc.RadiusPass354;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -774,6 +775,17 @@ public final class TrialModule447 {
     }
 
     public static void applyToConfig(NpcDialogueGraph.Node node, TrialConfig446 dst) {
+        applyToConfig(null, node, dst);
+    }
+
+    /**
+     * Build 469: the same bridge, with the graph in hand so the radius input can read the «В радиусе»
+     * node wired into it. When one is, its radius sets <b>both</b> the spawn range and the activation
+     * range - the answer the author gave ("оба: спавн + активация"). With no graph, or no radius node
+     * wired in, the module's own two numbers apply exactly as before.
+     */
+    public static void applyToConfig(NpcDialogueGraph graph, NpcDialogueGraph.Node node,
+            TrialConfig446 dst) {
         if (node == null || dst == null) return;
         int slot = slotOf(node);
         switch (slot) {
@@ -784,10 +796,19 @@ public final class TrialModule447 {
             }
             case SLOT_RADIUS -> {
                 RadiusData d = readRadius(node);
-                dst.activationRange = d.activationRange;
-                dst.spawnRange = d.spawnRange;
-                putOrClearRange(dst, "activationRange", d.activationRangeText);
-                putOrClearRange(dst, "spawnRange", d.spawnRangeText);
+                int wired = spawnRadiusValue(graph, node);
+                if (wired > 0) {
+                    // «радиус спавна»: one radius, both ranges, no range text of its own.
+                    dst.activationRange = wired;
+                    dst.spawnRange = wired;
+                    putOrClearRange(dst, "activationRange", "");
+                    putOrClearRange(dst, "spawnRange", "");
+                } else {
+                    dst.activationRange = d.activationRange;
+                    dst.spawnRange = d.spawnRange;
+                    putOrClearRange(dst, "activationRange", d.activationRangeText);
+                    putOrClearRange(dst, "spawnRange", d.spawnRangeText);
+                }
             }
             case SLOT_WAVE -> {
                 WaveData d = readWave(node);
@@ -876,10 +897,46 @@ public final class TrialModule447 {
         }
     }
 
-    /** Build 452: mob &amp; reward pools support an incoming control/IF wire on their left edge. */
+    /**
+     * Build 452: mob &amp; reward pools support an incoming control/IF wire on their left edge.
+     *
+     * <p>Build 469: the second input - the radius slot - is an activation input too. Unwired it is a
+     * plain white node with no name; wiring a «В радиусе» (or «Цель») node into it turns it into
+     * «радиус спавна», and that node's radius then drives <b>both</b> ranges.</p>
+     */
     public static boolean supportsConditionalInput(NpcDialogueGraph.Node node) {
         int slot = slotOf(node);
-        return slot == SLOT_MOBS || slot == SLOT_REWARDS;
+        return slot == SLOT_MOBS || slot == SLOT_REWARDS || slot == SLOT_RADIUS;
+    }
+
+    /**
+     * Build 469: the «В радиусе» / «Цель» node wired into the radius input, or null when nothing is.
+     * Only a radius node counts - an IF or a chain may still feed the slot as an activation signal,
+     * but it carries no radius of its own.
+     */
+    public static NpcDialogueGraph.Node radiusSource(NpcDialogueGraph graph,
+            NpcDialogueGraph.Node node) {
+        if (slotOf(node) != SLOT_RADIUS) return null;
+        List<IncomingRef> refs = incomingSources(graph, node);
+        for (int i = 0; i < refs.size(); i++) {
+            NpcDialogueGraph.Node src = refs.get(i).source;
+            if (src != null && RadiusPass354.isRadiusNode(src)) return src;
+        }
+        return null;
+    }
+
+    /** Build 469: true when the radius input has become «радиус спавна». */
+    public static boolean isSpawnRadius(NpcDialogueGraph graph, NpcDialogueGraph.Node node) {
+        return radiusSource(graph, node) != null;
+    }
+
+    /**
+     * Build 469: the radius the wired node fires with, or 0 when the slot is a plain activation input.
+     * The value is the node's own radius, clamped the way its ring is.
+     */
+    public static int spawnRadiusValue(NpcDialogueGraph graph, NpcDialogueGraph.Node node) {
+        NpcDialogueGraph.Node src = radiusSource(graph, node);
+        return src == null ? 0 : RadiusPass354.radius(src);
     }
 
     /** True if any node wire (IF, RANDOM, chain, trigger, or hub event) feeds {@code target}. */
@@ -1045,7 +1102,7 @@ public final class TrialModule447 {
                 for (int i = 0; i < wired.size(); i++) {
                     NpcDialogueGraph.Node m = wired.get(i);
                     if (!hasIncomingControl(graph, m)) {
-                        applyToConfig(m, cfg);
+                        applyToConfig(graph, m, cfg);
                         appliedAutonomous = true;
                         break;
                     }
@@ -1060,7 +1117,7 @@ public final class TrialModule447 {
             } else {
                 NpcDialogueGraph.Node mod = connectedModule(graph, hub, s);
                 if (mod != null) {
-                    applyToConfig(mod, cfg);
+                    applyToConfig(graph, mod, cfg);
                 }
             }
         }

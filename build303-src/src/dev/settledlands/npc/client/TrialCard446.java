@@ -45,6 +45,9 @@ public final class TrialCard446 {
     private static final int LABEL = -5592406;
     private static final int AMBER = -3177856;
     private static final int DIVIDER = 0xFF283444;
+    /** Build 469: the second input is a plain white activation node until a radius is wired in. */
+    private static final int ACTIVATION_WHITE = 0xFFF2F2F2;
+    private static final int ACTIVATION_DIM = 0xFF797979;
 
     private TrialCard446() {}
 
@@ -94,15 +97,26 @@ public final class TrialCard446 {
             int connected = 0;
             for (int s = 0; s < TrialModule447.MODULE_COUNT; s++) {
                 int py = inputPinY(s);
-                boolean wired = TrialModule447.connectedModule(graph, node, s) != null;
+                NpcDialogueGraph.Node module = TrialModule447.connectedModule(graph, node, s);
+                boolean wired = module != null;
                 if (wired) connected++;
-                int col = wired ? TrialModule447.color(s) : EDGE;
-                graphics.drawString(font, clip(font, tr(TrialModule447.pinKey(s)), 72),
+                // Build 469: the second input is the white activation node - no name until a
+                // «В радиусе» is wired into it, and then it is «радиус спавна».
+                boolean radiusSlot = s == TrialModule447.SLOT_RADIUS;
+                boolean spawnRadius = radiusSlot
+                        && TrialModule447.isSpawnRadius(graph, module);
+                String pinLabel = radiusSlot
+                        ? (spawnRadius ? tr("gui.settledlands.trial.mod.spawn_radius") : "")
+                        : tr(TrialModule447.pinKey(s));
+                int pinCol = radiusSlot ? ACTIVATION_WHITE : TrialModule447.color(s);
+                int pinOff = radiusSlot ? ACTIVATION_DIM : TrialModule447.dimColor(s);
+                int col = radiusSlot ? pinCol : (wired ? pinCol : EDGE);
+                graphics.drawString(font, clip(font, pinLabel, 72),
                         8, py - 4, col, false);
                 if (wired) {
-                    DoorCard382.diamond(graphics, INPUT_PIN_X, py, 4, TrialModule447.color(s));
+                    DoorCard382.diamond(graphics, INPUT_PIN_X, py, 4, pinCol);
                 } else {
-                    DoorCard382.diamond(graphics, INPUT_PIN_X, py, 4, TrialModule447.dimColor(s));
+                    DoorCard382.diamond(graphics, INPUT_PIN_X, py, 4, pinOff);
                     graphics.fill(-1, py - 1, 2, py + 2, BODY);
                 }
             }

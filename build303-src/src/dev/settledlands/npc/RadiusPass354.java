@@ -23,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.SignalGetter;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -376,6 +377,7 @@ public final class RadiusPass354 {
         String prefix = key + "#";
         TIME_DAY.keySet().removeIf(k -> k != null && k.startsWith(prefix));
         TIMER_AT.keySet().removeIf(k -> k != null && k.startsWith(prefix));
+        clearRedstoneState(prefix);
         synchronized (AFTER) {
             AFTER.removeIf(a -> a != null && a.where != null && key.equals(a.where.key()));
         }
@@ -650,6 +652,7 @@ public final class RadiusPass354 {
                 check(level, spot, graph, here, now);
                 timeEvents(level, spot, graph, here);
                 timerEvents(level, spot, graph, here);
+                redstoneEvents(level, spot, graph, here);
             }
         }
     }
@@ -827,6 +830,28 @@ public final class RadiusPass354 {
     /** A one-shot timer that has fired and must never fire again this session. */
     private static final long SPENT = -1L;
 
+    /** Build 469: the redstone power a «Редстоун сигнал» node last saw, per block and node. */
+    private static final Map<String, Integer> REDSTONE_POWER = new HashMap<>();
+
+    /** Build 469: when a «непрерывный» redstone node last fired, per block and node. */
+    private static final Map<String, Long> REDSTONE_AT = new HashMap<>();
+
+    /**
+     * Build 469: drops the redstone state of one place. Written as an explicit iterator walk rather
+     * than {@code removeIf} on purpose: a new lambda here would renumber the synthetic methods of this
+     * class, and the square-zone redirect of build 456 targets one of them by its compiled name.
+     */
+    private static void clearRedstoneState(String prefix) {
+        for (Iterator<String> it = REDSTONE_POWER.keySet().iterator(); it.hasNext();) {
+            String k = it.next();
+            if (k != null && k.startsWith(prefix)) it.remove();
+        }
+        for (Iterator<String> it = REDSTONE_AT.keySet().iterator(); it.hasNext();) {
+            String k = it.next();
+            if (k != null && k.startsWith(prefix)) it.remove();
+        }
+    }
+
     /** The stock window a time event may fire in, and the stock reach of a scene-less event. */
     private static final long TIME_WINDOW = 400L;
 
@@ -970,6 +995,69 @@ public final class RadiusPass354 {
             BlockTrigger351.fire(source, graph, node,
                     new BlockTalk358.Where(level, block.key(), block.x(), block.y(), block.z()));
             fired(block, node, source);
+        }
+    }
+
+    /**
+     * Build 469: the «Редстоун сигнал» node - the redstone power reaching the block, read on the same
+     * event pass as «Время» and «Таймер» and fired through the same {@link BlockTrigger351#fire}.
+     *
+     * <p>«импульс» fires once on the rising edge (0 -&gt; positive) and stays quiet until the signal has
+     * dropped back to 0; «непрерывный» keeps firing while the block is powered, at most once every
+     * {@link RedstoneNode469#CONTINUOUS_PERIOD_TICKS} ticks. Like the two clocks above, the chain runs
+     * for the nearest player in reach - a block graph always speaks to somebody.</p>
+     */
+    private static void redstoneEvents(ServerLevel level, Spot block,
+            NpcDialogueGraph graph, List<ServerPlayer> players) {
+        if (level == null || block == null || graph == null) return;
+        if (!RedstoneNode469.hasRedstoneNode(graph)) return;
+        int power = redstonePower(level, block);
+        long now = level.getGameTime();
+        for (NpcDialogueGraph.Node node : graph.nodes.values()) {
+            if (!RedstoneNode469.isRedstoneNode(node)) continue;
+            if (node.next < 0 && node.triggers.isEmpty()) continue;
+            String key = block.key() + "#" + node.id;
+            Integer was = REDSTONE_POWER.get(key);
+            int previous = was == null ? 0 : was.intValue();
+            if (REDSTONE_POWER.size() > 4096) REDSTONE_POWER.clear();
+            REDSTONE_POWER.put(key, Integer.valueOf(power));
+            if (power <= 0) {
+                REDSTONE_AT.remove(key);
+                continue;
+            }
+            if (RedstoneNode469.isContinuous(node)) {
+                Long last = REDSTONE_AT.get(key);
+                if (last != null && now - last.longValue() < RedstoneNode469.CONTINUOUS_PERIOD_TICKS) {
+                    continue;
+                }
+            } else if (previous > 0) {
+                // «импульс»: already powered on the previous pass, so this is not a new pulse.
+                continue;
+            }
+            ServerPlayer source = nearestPlayer(level, block, EVENT_RANGE, players);
+            if (source == null || source.isSpectator()) continue;
+            if (REDSTONE_AT.size() > 4096) REDSTONE_AT.clear();
+            REDSTONE_AT.put(key, Long.valueOf(now));
+            BlockTrigger351.fire(source, graph, node,
+                    new BlockTalk358.Where(level, block.key(), block.x(), block.y(), block.z()));
+            fired(block, node, source);
+        }
+    }
+
+    /**
+     * Build 469: the strongest redstone signal reaching this place. The read goes through
+     * {@link SignalGetter}, the interface that carries it in 1.21.1 and that {@code ServerLevel}
+     * implements, so the call is the one the game really has.
+     */
+    private static int redstonePower(ServerLevel level, Spot spot) {
+        try {
+            SignalGetter getter = (SignalGetter) level;
+            int power = getter.getBestNeighborSignal(
+                    new BlockPos(spot.x(), spot.y(), spot.z()));
+            return Math.max(0, Math.min(15, power));
+        } catch (Throwable failure) {
+            BlockTrigger351.fail(failure);
+            return 0;
         }
     }
 

@@ -30,6 +30,9 @@ public final class TrialModuleCard447 {
     private static final int EDGE = -5723992;
     private static final int LABEL = -5592406;
     private static final int BRIGHT = 0xFFE8EEF5;
+    /** Build 469: the radius input is a plain white activation node until a radius is wired into it. */
+    private static final int ACTIVATION_WHITE = 0xFFF2F2F2;
+    private static final int ACTIVATION_DIM = 0xFF797979;
 
     private TrialModuleCard447() {}
 
@@ -59,7 +62,12 @@ public final class TrialModuleCard447 {
         NpcDialogueGraph graph = screen.settledlands$graph();
         if (canvas == null || font == null) return;
 
-        int accent = TrialModule447.color(slot);
+        // Build 469: the second input carries no name and no colour of its own - it is the white
+        // activation node. A «В радиусе» wired into it names it «радиус спавна».
+        boolean radiusSlot = slot == TrialModule447.SLOT_RADIUS;
+        boolean spawnRadius = radiusSlot && TrialModule447.isSpawnRadius(graph, node);
+        int accent = radiusSlot ? ACTIVATION_WHITE : TrialModule447.color(slot);
+        int pinDim = radiusSlot ? ACTIVATION_DIM : TrialModule447.dimColor(slot);
         boolean selected = screen.settledlands$isSelected(node.id);
         Node nextTarget = (graph != null && node.next >= 0) ? graph.get(node.next) : null;
         boolean connectedHub = TrialGraph446.isTrialNode(nextTarget);
@@ -80,11 +88,14 @@ public final class TrialModuleCard447 {
 
             String idTag = "#" + node.id;
             int idW = font.width(idTag);
-            graphics.drawString(font, clip(font, tr(TrialModule447.titleKey(slot)),
+            String title = radiusSlot
+                    ? (spawnRadius ? tr("gui.settledlands.trial.mod.spawn_radius") : "")
+                    : tr(TrialModule447.titleKey(slot));
+            graphics.drawString(font, clip(font, title,
                     CARD_W - 16 - idW - 4), 8, 6, accent, false);
             graphics.drawString(font, idTag, CARD_W - 8 - idW, 6, EDGE, false);
 
-            String[] lines = cardLines(node);
+            String[] lines = cardLines(graph, node);
             graphics.drawString(font, clip(font, lines[0], textMax), 8, 27, BRIGHT, false);
             if (!lines[1].isEmpty()) {
                 graphics.drawString(font, clip(font, lines[1], textMax), 8, 41, LABEL, false);
@@ -122,7 +133,7 @@ public final class TrialModuleCard447 {
                 if (hasIn) {
                     DoorCard382.socket(graphics, 0, OUTPUT_PIN_Y, 0xFF56D38C);
                 } else {
-                    DoorCard382.socket(graphics, 0, OUTPUT_PIN_Y, TrialModule447.dimColor(slot));
+                    DoorCard382.socket(graphics, 0, OUTPUT_PIN_Y, pinDim);
                     graphics.fill(-2, OUTPUT_PIN_Y - 2, 2, OUTPUT_PIN_Y + 2, BODY);
                 }
             }
@@ -130,7 +141,7 @@ public final class TrialModuleCard447 {
             if (connectedHub || connectedChain) {
                 DoorCard382.diamond(graphics, CARD_W, OUTPUT_PIN_Y, 5, accent);
             } else {
-                DoorCard382.diamond(graphics, CARD_W, OUTPUT_PIN_Y, 5, TrialModule447.dimColor(slot));
+                DoorCard382.diamond(graphics, CARD_W, OUTPUT_PIN_Y, 5, pinDim);
                 graphics.fill(CARD_W - 2, OUTPUT_PIN_Y - 2, CARD_W + 2, OUTPUT_PIN_Y + 2, BODY);
             }
         } finally {
@@ -154,6 +165,14 @@ public final class TrialModuleCard447 {
     }
 
     public static String[] cardLines(Node node) {
+        return cardLines(null, node);
+    }
+
+    /**
+     * Build 469: the same three lines, with the graph in hand so the radius input can report the
+     * «В радиусе» node wired into it instead of its own two numbers.
+     */
+    public static String[] cardLines(NpcDialogueGraph graph, Node node) {
         int slot = TrialModule447.slotOf(node);
         return switch (slot) {
             case TrialModule447.SLOT_MODE -> {
@@ -167,6 +186,14 @@ public final class TrialModuleCard447 {
                 };
             }
             case TrialModule447.SLOT_RADIUS -> {
+                int wired = TrialModule447.spawnRadiusValue(graph, node);
+                if (wired > 0) {
+                    yield new String[] {
+                        safe("gui.settledlands.trial.mod.card_spawn_radius", String.valueOf(wired)),
+                        tr("gui.settledlands.trial.mod.card_both_ranges"),
+                        ""
+                    };
+                }
                 TrialModule447.RadiusData d = TrialModule447.readRadius(node);
                 yield new String[] {
                     safe("gui.settledlands.trial.mod.card_act",
