@@ -311,6 +311,55 @@ public final class TrialMobPool449 {
         return out;
     }
 
+    /**
+     * Build 466: budget-mode test-wave preview. Simulates a wave the way the spawner now runs it —
+     * weight is the spawn cost drawn from {@code budget}, chance is the absolute per-step percent.
+     * Ranges on weight/chance are resolved once (as at a real wave start), then mobs are picked by
+     * {@link TrialWaveBudget465} until the budget can no longer afford any of them. A step where no
+     * mob hits its chance rolls again (bounded so tiny chances cannot loop forever).
+     */
+    public static List<WavePick> rollBudgetWavePreview(List<TrialConfig446.SpawnEntry> entries,
+            int budget, Random rnd) {
+        if (entries == null || entries.isEmpty() || budget <= 0 || rnd == null) {
+            return Collections.emptyList();
+        }
+        List<TrialConfig446.SpawnEntry> resolved = new ArrayList<>(entries.size());
+        for (TrialConfig446.SpawnEntry e : entries) {
+            if (e == null) continue;
+            String id = TrialConfig446.normalizeId(e.entityId);
+            if (id == null) continue;
+            int w = clampWeight(e.weight);
+            if (e.weightRange != null && !e.weightRange.isBlank()) {
+                RangeSpec450.IntRange rr = parseWeightRangeInput(e.weightRange);
+                if (rr != null) w = rr.pick(rnd);
+            }
+            int ch = clampChance(e.chancePercent);
+            if (e.chanceRange != null && !e.chanceRange.isBlank()) {
+                RangeSpec450.IntRange rc = parseChanceRangeInput(e.chanceRange);
+                if (rc != null) ch = rc.pick(rnd);
+            }
+            resolved.add(new TrialConfig446.SpawnEntry(id, w, "", ch, ""));
+        }
+        if (resolved.isEmpty()) return Collections.emptyList();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        int remaining = budget;
+        int steps = 0;
+        while (steps < 100_000 && TrialWaveBudget465.hasCandidate(resolved, remaining)) {
+            int idx = TrialWaveBudget465.pickIndex(resolved, remaining, rnd);
+            steps++;
+            if (idx >= 0) {
+                TrialConfig446.SpawnEntry e = resolved.get(idx);
+                counts.merge(e.entityId, 1, Integer::sum);
+                remaining -= e.weight;
+            }
+        }
+        List<WavePick> out = new ArrayList<>(counts.size());
+        for (Map.Entry<String, Integer> en : counts.entrySet()) {
+            out.add(new WavePick(en.getKey(), en.getValue()));
+        }
+        return out;
+    }
+
     private static String formatWeightToken(TrialConfig446.SpawnEntry e) {
         if (e.weightRange != null && !e.weightRange.isBlank()) {
             RangeSpec450.IntRange rr = parseWeightRangeInput(e.weightRange);

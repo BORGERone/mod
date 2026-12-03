@@ -711,12 +711,22 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
             refreshRowWidgets(false);
             return;
         }
+        // Build 466: the test wave mirrors the spawner's actual mode. When the parent spawner has a
+        // wave-weight budget, simulate the budget + absolute-chance wave (weight = cost); otherwise
+        // fall back to the legacy count-based preview.
         int waveCount = 6;
+        int budget = 0;
         if (parentScreen != null && parentScreen.settledlands$graph() != null) {
-            TrialConfig446 compiled = TrialModule447.compileConfig(parentScreen.settledlands$graph());
+            TrialConfig446 compiled = TrialModule447.compileConfig(parentScreen.settledlands$graph())
+                    .resolveRanges(previewRandom);
             waveCount = Math.max(1, Math.min(32, compiled.totalMobs));
+            budget = compiled.maxWaveWeight;
         }
-        previewWave.addAll(TrialMobPool449.rollWavePreview(valid, waveCount, previewRandom));
+        if (budget > 0) {
+            previewWave.addAll(TrialMobPool449.rollBudgetWavePreview(valid, budget, previewRandom));
+        } else {
+            previewWave.addAll(TrialMobPool449.rollWavePreview(valid, waveCount, previewRandom));
+        }
         statusText = "";
         refreshRowWidgets(false);
     }
