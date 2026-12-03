@@ -417,7 +417,13 @@ public final class RadiusPass354 {
     public static boolean hasFiringEvent(NpcDialogueGraph graph) {
         if (graph == null || graph.nodes == null) return false;
         for (NpcDialogueGraph.Node node : graph.nodes.values()) {
-            if (!isEventNode(node)) continue;
+            // Build 473: a «принимающий» «Редстоун сигнал» is a source that fires on its own, exactly
+            // like the four event nodes - but its type is TRIGGER, so isEventNode never saw it. A graph
+            // whose only source was redstone therefore reported «nothing to tick», the pass skipped it
+            // and the signal was never read. That is why a torch on the spawner started no wave.
+            boolean source = isEventNode(node)
+                    || (RedstoneNode469.isRedstoneNode(node) && !RedstoneNode469.isEmit(node));
+            if (!source) continue;
             if (node.next >= 0 || !node.triggers.isEmpty()
                     || (node.action != null && !node.action.isBlank())) {
                 return true;

@@ -3,9 +3,9 @@ package dev.settledlands.npc.client;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
-import dev.settledlands.npc.RedstoneNode469;
 import dev.settledlands.npc.NpcWirePoints321;
 import dev.settledlands.npc.VarDataNode453;
+import dev.settledlands.trial.TrialActivation473;
 import dev.settledlands.trial.TrialGraph446;
 import dev.settledlands.trial.TrialModule447;
 import java.util.ArrayList;
@@ -200,14 +200,14 @@ public final class WireHover453 {
             int nextId = moduleTargetId(node);
             boolean nextToHub = nextId >= 0 && TrialGraph446.isTrialNode(graph.get(nextId));
             if (nextId >= 0 && !(TrialModule447.isModuleNode(node) && nextToHub)
-                    && !(RedstoneNode469.isRedstoneNode(node) && nextToHub)) {
+                    && !(TrialActivation473.isWhiteSource(node) && nextToHub)) {
                 // Module -> Hub is scanned under KIND_TRIAL_MOD below so hover/cut uses colored path.
-                // Build 472: Redstone -> Hub is scanned against the white activation pin below.
+                // Build 472/473: a white activation wire is scanned against the white pin below.
                 found = scanStock(canvas, graph, node, 0, nextId, mouseX, mouseY, best, found);
             }
-            // Build 472: the redstone wire is painted to the white activation pin, so hover and cut
+            // Build 472/473: a white activation wire is painted to the white pin, so hover and cut
             // must measure that same path. It stays a stock wire, so the stock cut still removes it.
-            if (RedstoneNode469.isRedstoneNode(node) && nextToHub) {
+            if (TrialActivation473.isWhiteSource(node) && nextToHub) {
                 Node hub = graph.get(nextId);
                 double[] route = routeEnds(canvas,
                         canvas.portScreenX(node, true), canvas.portScreenY(node, true, 0),

@@ -9,7 +9,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
 import dev.settledlands.npc.NpcWirePoints321;
-import dev.settledlands.npc.RedstoneNode469;
 import dev.settledlands.npc.client.NpcDialogueGraphScreen;
 import dev.settledlands.npc.client.NpcGraphCanvas;
 import dev.settledlands.npc.client.NpcWirePointsUi321;
@@ -18,6 +17,7 @@ import dev.settledlands.npc.client.TrialCard446;
 import dev.settledlands.npc.client.TrialModuleCard447;
 import dev.settledlands.npc.client.TrialModuleClient447;
 import dev.settledlands.npc.client.WireHover453;
+import dev.settledlands.trial.TrialActivation473;
 import dev.settledlands.trial.TrialGraph446;
 import dev.settledlands.trial.TrialModule447;
 import java.util.HashMap;
@@ -242,10 +242,11 @@ public abstract class TrialModuleSocket447Mixin {
         NpcDialogueGraph graph = settledlands$tmScreen(this).settledlands$graph();
         if (graph == null || graph.nodes == null) return;
         for (Node n : graph.nodes.values()) {
-            // Build 472: a «Редстоун сигнал» into the hub is drawn by this painter as well, so the
-            // stock renderer must not also draw it to the card's generic left port.
+            // Build 472/473: any wire into the hub - a module's own colour or a white activation
+            // wire - is drawn by this painter, so the stock renderer must not also draw it to the
+            // card's generic left port (which sits on the green «Режим» row).
             boolean toHub = n.next >= 0 && TrialGraph446.isTrialNode(graph.get(n.next));
-            if (toHub && (TrialModule447.isModuleNode(n) || RedstoneNode469.isRedstoneNode(n))) {
+            if (toHub && (TrialModule447.isModuleNode(n) || TrialActivation473.isWhiteSource(n))) {
                 settledlands$tmHiddenNext447.put(Integer.valueOf(n.id), Integer.valueOf(n.next));
                 n.next = -1;
             }
@@ -334,10 +335,10 @@ public abstract class TrialModuleSocket447Mixin {
             }
         }
 
-        // Build 472: redstone -> the white activation pin, in white, so the wire lands where the
-        // author aimed it instead of on the card's generic input port.
+        // Build 472/473: every white activation wire -> the white pin, in white, so the wire lands
+        // where the author aimed it instead of on the card's generic input port.
         for (Node rs : graph.nodes.values()) {
-            if (!RedstoneNode469.isRedstoneNode(rs) || rs.next < 0) continue;
+            if (!TrialActivation473.isWhiteSource(rs) || rs.next < 0) continue;
             Node hub = graph.get(rs.next);
             if (!TrialGraph446.isTrialNode(hub)) continue;
             double x1 = canvas.portScreenX(rs, true);
@@ -374,7 +375,7 @@ public abstract class TrialModuleSocket447Mixin {
         if (graph == null || graph.nodes == null) return false;
         for (Node mod : graph.nodes.values()) {
             if (mod.next >= 0 && TrialGraph446.isTrialNode(graph.get(mod.next))
-                    && (TrialModule447.isModuleNode(mod) || RedstoneNode469.isRedstoneNode(mod))) {
+                    && (TrialModule447.isModuleNode(mod) || TrialActivation473.isWhiteSource(mod))) {
                 return true;
             }
         }

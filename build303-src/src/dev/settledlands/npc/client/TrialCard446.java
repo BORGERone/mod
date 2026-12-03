@@ -3,7 +3,7 @@ package dev.settledlands.npc.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
-import dev.settledlands.trial.TrialActivation471;
+import dev.settledlands.trial.TrialActivation473;
 import dev.settledlands.trial.TrialConfig446;
 import dev.settledlands.trial.TrialGraph446;
 import dev.settledlands.trial.TrialModule447;
@@ -121,10 +121,10 @@ public final class TrialCard446 {
                 boolean wired = module != null;
                 if (wired) connected++;
                 boolean radiusSlot = s == TrialModule447.SLOT_RADIUS;
-                // Build 472: the white input is named too - «Активация», or «Радиус спавна» with a
-                // radius wired in - and a «Редстоун сигнал» wired into it lights the pin.
+                // Build 472/473: the white input is named too - «Активация», or «Радиус спавна» with a
+                // radius wired in - and ANY white wire wired into it lights the pin.
                 boolean redstoneIn = radiusSlot
-                        && TrialActivation471.hasRedstoneActivation(graph, node);
+                        && TrialActivation473.hasWhiteActivation(graph, node);
                 String pinLabel = radiusSlot
                         ? tr(TrialModule447.radiusTitleKey(graph, module))
                         : tr(TrialModule447.pinKey(s));

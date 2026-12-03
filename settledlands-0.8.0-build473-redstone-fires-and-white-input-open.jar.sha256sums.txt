@@ -1,0 +1,2 @@
+f16358604a6e10edf708ed4f4f857ef75358729bc64ba7f946ecabab4a6c5bb1  settledlands-0.8.0-build473-redstone-fires-and-white-input-open.jar
+a4972303565094c3addc583216b51490f4114f3f87a46ea1a397c0db6d613ff7  SettledLands-Build473-WhiteInput-Source.zip
