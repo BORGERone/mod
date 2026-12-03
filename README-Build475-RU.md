@@ -76,8 +76,8 @@
 ## Ссылки
 
 - **JAR:** https://drive.google.com/uc?export=download&id=1V1jakpQhCil-xMLo3CI9NDNFSw7z9lJY
-- **Исходники:** pending-upload
-- **README:** pending-upload
+- **Исходники:** https://drive.google.com/uc?export=download&id=1UbD3Hq6EMSmuJwsTrMA50fQdXbY4pYu5
+- **README:** https://drive.google.com/file/d/1clHStwXPucybJtBkR3An2HxPUe8GpOs_/view
 
 ## Как проверить в игре
 
