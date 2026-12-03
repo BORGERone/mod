@@ -742,6 +742,10 @@ FORBIDDEN_EXTERNAL_CLASSES = {
 }
 
 CONFIRMED_EXTERNAL_CLASSES = {
+    "net/neoforged/neoforge/common/util/TriState":
+        "Build 474: NeoForge 1.21.1 common/util/TriState.java:6,11-23 - public enum with TRUE, "
+        "DEFAULT, FALSE and isTrue/isDefault/isFalse; the argument type of "
+        "RightClickBlock#setUseBlock (PlayerInteractEvent.java:202)",
     "net/minecraft/nbt/NbtAccounter":
         "Build 425: MC 1.21.1 net.minecraft.nbt.NbtAccounter (paired with NbtIo.readCompressed)",
     "net/minecraft/world/level/block/state/StateDefinition":
@@ -853,6 +857,26 @@ def external_class_refs(classes):
 #   reading the wrapping constructor, and the client died with NoSuchMethodError on the first frame. A new
 #   external member is confirmed only when the evidence shows the exact shape, not the name.
 CONFIRMED_EXTERNAL = {
+    # Build 474, "no editor on a plain right click". The base jar never called this, because build 373
+    # had removed it from the mirror after build 371 called it with the WRONG ARGUMENT TYPE
+    # (Event.Result) and threw NoSuchMethodError - the method itself was never the problem. Confirmed
+    # against the NeoForge 1.21.1 sources, not a stub:
+    #   PlayerInteractEvent.java:163  public static class RightClickBlock extends PlayerInteractEvent
+    #   PlayerInteractEvent.java:202  public void setUseBlock(TriState triggerBlock)
+    #   PlayerInteractEvent.java:216  setCanceled(boolean) sets BOTH use gates to FALSE
+    #   ServerPlayerGameMode.java.patch:129
+    #       if (event.getUseBlock().isTrue() || (event.getUseBlock().isDefault() && !flag1))
+    #           blockstate.useItemOn(...)      <- the block's own screen, TrialTuner's included
+    #   ServerPlayerGameMode.java.patch:139-140  the ITEM branch is gated by getUseItem() alone
+    # So FALSE on the BLOCK use shuts the spawner's screen while leaving block placement intact,
+    # which is exactly what the author asked for. It is declared on RightClickBlock, not on the base
+    # PlayerInteractEvent, and the descriptor takes common.util.TriState.
+    ("net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock", "setUseBlock",
+     "(Lnet/neoforged/neoforge/common/util/TriState;)V"):
+        "Build 474 spawner: deny the block use so no editor opens on a plain right click",
+    ("net/neoforged/neoforge/common/util/TriState", "FALSE",
+     "Lnet/neoforged/neoforge/common/util/TriState;"):
+        "Build 474 spawner: TriState.FALSE, the enum constant the block-use gate takes",
     # Build 469, the «Редстоун сигнал» node. Nothing in the base jar reads redstone, so the rule
     # "backed by a call the base jar already makes" cannot be met here. Confirmed against the
     # published NeoForge 1.21.1 javadoc instead: Level and ServerLevel both list

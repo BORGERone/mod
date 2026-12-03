@@ -319,7 +319,8 @@ public final class BlockTrigger351 {
             visited.add(node.id);
             act(source, node);
             fireTriggers(source, graph, node, visited);
-            if (node.next >= 0) walk(source, graph, node.next, visited, where, null);
+            int follow = nextStep(graph, node);
+            if (follow >= 0) walk(source, graph, follow, visited, where, null);
             return true;
         } catch (Throwable failure) {
             fail(failure);
@@ -376,7 +377,7 @@ public final class BlockTrigger351 {
                 if (cur.type == NpcDialogueGraph.TRIGGER) {
                     actServerOnly(server, cur);
                     fireTriggersServerOnly(server, graph, cur, visited);
-                    curId = cur.next;
+                    curId = nextStep(graph, cur);
                     continue;
                 }
                 if (cur.type == NpcDialogueGraph.VARIABLE) {
@@ -387,7 +388,7 @@ public final class BlockTrigger351 {
                     }
                     actServerOnly(server, cur);
                     fireTriggersServerOnly(server, graph, cur, visited);
-                    curId = cur.next;
+                    curId = nextStep(graph, cur);
                     continue;
                 }
                 if (cur.type == NpcDialogueGraph.IF) {
@@ -413,10 +414,10 @@ public final class BlockTrigger351 {
                         || cur.type == NpcDialogueGraph.CUTSCENE) {
                     actServerOnly(server, cur);
                     fireTriggersServerOnly(server, graph, cur, visited);
-                    curId = cur.next;
+                    curId = nextStep(graph, cur);
                     continue;
                 }
-                curId = cur.next;
+                curId = nextStep(graph, cur);
             }
             return steps;
         } catch (Throwable failure) {
@@ -564,7 +565,7 @@ public final class BlockTrigger351 {
                 say(player, graph, cur);
                 act(player, cur);
                 fireTriggers(player, graph, cur, visited);
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             if (cur.type == NpcDialogueGraph.BUTTON) {
@@ -577,7 +578,7 @@ public final class BlockTrigger351 {
                     if (stopped != null) stopped[0] = true;
                     return steps;
                 }
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             if (cur.type == NpcDialogueGraph.CUTSCENE) {
@@ -589,7 +590,7 @@ public final class BlockTrigger351 {
                     if (stopped != null) stopped[0] = true;
                     return steps;
                 }
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             if (cur.type == NpcDialogueGraph.TRIGGER) {
@@ -602,12 +603,12 @@ public final class BlockTrigger351 {
                         RedstoneEmit471.trigger(where.level(),
                                 new BlockPos(where.x(), where.y(), where.z()), cur);
                     }
-                    curId = cur.next;
+                    curId = nextStep(graph, cur);
                     continue;
                 }
                 act(player, cur);
                 fireTriggers(player, graph, cur, visited);
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             if (cur.type == NpcDialogueGraph.VARIABLE) {
@@ -618,7 +619,7 @@ public final class BlockTrigger351 {
                 }
                 act(player, cur);
                 fireTriggers(player, graph, cur, visited);
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             if (cur.type == NpcDialogueGraph.IF) {
@@ -642,13 +643,13 @@ public final class BlockTrigger351 {
             if (RadiusPass354.isEventNode(cur)) {
                 // An event node (В радиусе, Время, Таймер, Цель): the tick pass fires it, a walk only
                 // steps over it - build 365 widened the pass, this branch stayed a step.
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             // Build 359: the name card is the block's identity, not a step of the walk - it is
             // stepped over in silence, exactly like the event node above.
             if (BlockName359.isName(cur)) {
-                curId = cur.next;
+                curId = nextStep(graph, cur);
                 continue;
             }
             // A node the block palette cannot create (an older file, a hand-edited graph): step over
@@ -730,6 +731,42 @@ public final class BlockTrigger351 {
         } catch (Throwable failure) {
             fail(failure);
         }
+    }
+
+    /**
+     * Build 474: where a chain goes after {@code node}.
+     *
+     * <p>The stock {@code connect} stores every wire that <b>ends</b> on a «Триггер» in
+     * {@code Node#triggers} - the NPC attachment rule - and never in {@code Node#next}. So a chain
+     * wired {@code Редстоун сигнал -> Триггер -> спаунер} had the trigger attached to the signal with
+     * the spawner on the trigger's own output: {@code fireTriggers} ran the trigger's action and the
+     * walk stopped, because the signal itself had no {@code next}. The wave never started, while the
+     * same signal wired straight into the spawner worked.</p>
+     *
+     * <p>This follows the attached trigger's output when the node has none of its own, so a node
+     * placed in the middle of a chain carries the chain on. A trigger with no output changes nothing,
+     * and {@code fireTriggers} keeps its own signature and behaviour - two mixins hook it.</p>
+     */
+    private static int nextStep(NpcDialogueGraph graph, NpcDialogueGraph.Node node) {
+        if (node == null) return -1;
+        if (node.next >= 0) return node.next;
+        return attachedNext(graph, node, 0);
+    }
+
+    /** The output of the first attached «Триггер» that leads somewhere, looking through idle ones. */
+    private static int attachedNext(NpcDialogueGraph graph, NpcDialogueGraph.Node node, int depth) {
+        if (graph == null || node == null || node.triggers == null || depth >= 8) return -1;
+        List<Integer> ids = node.triggers;
+        for (int i = 0; i < ids.size(); i++) {
+            Integer id = ids.get(i);
+            if (id == null) continue;
+            NpcDialogueGraph.Node trigger = graph.get(id.intValue());
+            if (trigger == null || trigger.type != NpcDialogueGraph.TRIGGER) continue;
+            if (trigger.next >= 0) return trigger.next;
+            int deeper = attachedNext(graph, trigger, depth + 1);
+            if (deeper >= 0) return deeper;
+        }
+        return -1;
     }
 
     private static void fireTriggers(ServerPlayer player, NpcDialogueGraph graph,

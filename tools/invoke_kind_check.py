@@ -124,6 +124,15 @@ KNOWN_NEW = {
     # than on ServerLevel, which only inherits the default method.
     "net/minecraft/world/level/SignalGetter.getBestNeighborSignal(Lnet/minecraft/core/BlockPos;)I": {
         "invokeinterface"},               # public interface SignalGetter, int getBestNeighborSignal(BlockPos)
+    # Build 474: a plain right click on the spawner must open no editor. RightClickBlock is a public
+    # static *class* (PlayerInteractEvent.java:163 in NeoForge 1.21.1) and setUseBlock is a plain public
+    # instance method on it (line 202), so invokevirtual is the right kind. The base jar never calls it:
+    # build 371 called it with Event.Result instead of common.util.TriState, threw NoSuchMethodError,
+    # and build 373 removed it from the mirror rather than fixing the descriptor. The argument type here
+    # is the one the game declares, and the call is made on RightClickBlock - the class that declares
+    # the method - not on the base PlayerInteractEvent, which does not have it.
+    "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$RightClickBlock.setUseBlock(Lnet/neoforged/neoforge/common/util/TriState;)V": {
+        "invokevirtual"},                 # RightClickBlock is a class; public void setUseBlock(TriState)
     # Build 471: the «отдающий» redstone node makes its block a real source, and the dropdown rows get
     # hover hints. All four are plain public instance methods on *classes* in MC 1.21.1, so
     # invokevirtual is the right kind; the base jar never called any of them, so there is no earlier

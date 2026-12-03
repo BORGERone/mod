@@ -1,0 +1,3 @@
+bf94dc34ff31d150070874730055ddc2dffc5a0bff87f2a87c41085a016fd366  settledlands-0.8.0-build474-chain-through-trigger-and-no-plain-rmb-editor.jar
+5cbb94d0d6bf9cd78ba39aaec150ce4cd3e75c6dee53fa47e7eeded43e27016c  SettledLands-Build474-ChainThroughTrigger-Source.zip
+78059b908ee129a8727fa7c6f7d29db63748fe10c304ac83e41c1cfde6cfe592  README-Build474-RU.md

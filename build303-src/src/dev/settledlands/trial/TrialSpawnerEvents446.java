@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,6 +21,10 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * Build 446: intercepts NPC-wand right-clicks on {@code trialtuner:trial_spawner} before Trial
  * Tuner's {@code useWithoutItem}/{@code useItemOn}, and handles compat callbacks from
  * {@code TrialSpawnerBlockEntity} / {@code TrialTriggers}.
+ *
+ * <p>Build 474: a right click <b>without</b> the wand no longer opens any editor. The block use is
+ * denied on both sides, so TrialTuner's own screen stays shut, while the item use is untouched and
+ * blocks can still be placed against the spawner. The wand remains the way into the graph editor.</p>
  */
 @EventBusSubscriber(modid = "settledlands")
 public final class TrialSpawnerEvents446 {
@@ -44,7 +49,15 @@ public final class TrialSpawnerEvents446 {
         BlockPos pos = event.getPos();
         if (rawLevel == null || pos == null) return;
         if (!TrialSpawnerBridge446.isSpawnerAt(rawLevel, pos)) return;
-        if (!DoorGraph382Events.isWand(event.getItemStack())) return;
+        if (!DoorGraph382Events.isWand(event.getItemStack())) {
+            // Build 474: a plain right click on the spawner opens nothing. TrialTuner's own screen is
+            // reached through the block use, so denying the BLOCK use is enough - the item use is
+            // left alone, so a torch, a redstone block or any other block can still be placed against
+            // the spawner. Denying it on both sides keeps the client from predicting a screen.
+            // The wand below is still the way into the graph editor.
+            event.setUseBlock(TriState.FALSE);
+            return;
+        }
 
         // Cancel on BOTH client and server so TrialTuner neither sends OpenRequest nor opens its own screen.
         event.setCancellationResult(InteractionResult.sidedSuccess(rawLevel.isClientSide));
