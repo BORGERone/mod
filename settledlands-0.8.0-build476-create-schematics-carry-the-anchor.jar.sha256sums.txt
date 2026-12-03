@@ -1,3 +1,3 @@
 cd0016ae050b48dd4917dfdcd7ae654f35f264180ecc64c54514f7bd40a577a0  settledlands-0.8.0-build476-create-schematics-carry-the-anchor.jar
 91388942d84ccd4184d4ab04de2f22e85f46baf8f00ad06a0a0baeecad0ddfad  SettledLands-Build476-CreateAnchorSchematics-Source.zip
-352e1cf637cf87567e9697b26ac36e53e257c8588126818f759845122bc1998e  README-Build476-RU.md
+a66600238fb844ce03c4d3e870c85c0092cb05aa285d52d294e2d4d76be1998d  README-Build476-RU.md

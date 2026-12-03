@@ -155,13 +155,13 @@ tools/dropdown_check.py <jar>          EXIT=0
 | Файл | sha256 |
 |------|--------|
 | `settledlands-0.8.0-build476-create-schematics-carry-the-anchor.jar` | `cd0016ae050b48dd4917dfdcd7ae654f35f264180ecc64c54514f7bd40a577a0` |
-
-*(строки исходников и README добавляются ниже после публикации)*
+| `SettledLands-Build476-CreateAnchorSchematics-Source.zip` | `91388942d84ccd4184d4ab04de2f22e85f46baf8f00ad06a0a0baeecad0ddfad` |
+| `README-Build476-RU.md` (опубликованная копия) | `674255daced0b3dc8fbda64f794a39dc6c20c8dc8eeda1d665683b0f826426c5` |
 
 ---
 
 ## 7. Ссылки
 
-- JAR: pending-upload
-- Исходники: pending-upload
-- README: pending-upload
+- **JAR:** [settledlands-0.8.0-build476-create-schematics-carry-the-anchor.jar](https://drive.google.com/file/d/1Am2AOLl2Fn8YFxqbriffhnabuJiNmVxV/view?usp=sharing) (4 685 085 Б)
+- **Исходники:** [SettledLands-Build476-CreateAnchorSchematics-Source.zip](https://drive.google.com/file/d/1_BSm72R1R9j4DXrjpa-qGpPwI_zphplj/view?usp=sharing) (1036 записей, 6 052 906 Б)
+- **README:** [README-Build476-RU.md](https://drive.google.com/file/d/1WDhbMMLk4h-0vSjQjdbg-t98afUp8zGy/view?usp=sharing)
