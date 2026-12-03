@@ -424,17 +424,75 @@ public final class NpcGraphAnchor420 {
                 NpcGraphAnchorFiles420.collect(level, server, anchor, GATHER_BLOCKS);
         if (entries.isEmpty()) {
             clear(data(marker));
+            AnchorBlueprintNet476.syncToTrackers(marker);
             return false;
         }
         NpcGraphAnchorCore420.Fingerprint print = fingerprint(level, anchor);
         CompoundTag tag = NpcGraphAnchorCore420.write(entries, print.offsets, print.blocks);
         if (!NpcGraphAnchorCore420.hasGraphs(tag)) {
             clear(data(marker));
+            AnchorBlueprintNet476.syncToTrackers(marker);
             return false;
         }
         copy(tag, data(marker));
         stamp(marker, anchor, NpcGraphAnchorCore420.IDENTITY, level);
+        // Build 476: a client that can see this marker must hold the same list, or a blueprint it saves
+        // carries an empty marker. The send is guarded by content, so an unchanged build costs nothing.
+        AnchorBlueprintNet476.syncToTrackers(marker);
         return true;
+    }
+
+    // ---- the blueprint copy (Build 476) --------------------------------------
+
+    /**
+     * The marker's NBT as a blueprint exporter must see it: the graphs, the fingerprint, the layout mark
+     * and the stamp. This is what the server sends a client, and what the client writes into the marker's
+     * own bag so that a schematic saved on that client carries the build's graphs.
+     */
+    public static CompoundTag blueprintCopy(Entity marker) {
+        CompoundTag out = new CompoundTag();
+        if (marker == null) return out;
+        CompoundTag src = data(marker);
+        copy(src, out);
+        if (src.contains(STAMP, 11)) out.putIntArray(STAMP, src.getIntArray(STAMP));
+        if (src.contains(STAMP_DIM, 8)) out.putString(STAMP_DIM, src.getString(STAMP_DIM));
+        return out;
+    }
+
+    /**
+     * Writes a received copy into a marker's own NBT. Used on the client only - the server's list is
+     * always rebuilt from the world files, never from a packet.
+     */
+    public static boolean applyBlueprintCopy(Entity marker, CompoundTag tag) {
+        if (marker == null || tag == null) return false;
+        CompoundTag dst = data(marker);
+        if (dst == null) return false;
+        clear(dst);
+        copy(tag, dst);
+        if (tag.contains(STAMP, 11)) dst.putIntArray(STAMP, tag.getIntArray(STAMP));
+        if (tag.contains(STAMP_DIM, 8)) dst.putString(STAMP_DIM, tag.getString(STAMP_DIM));
+        return true;
+    }
+
+    /**
+     * Tells one player, now, what every marker near him carries - the handle an author has before saving
+     * a blueprint ({@code /settledlands anchor sync}). Returns how many markers were sent.
+     */
+    public static int syncBlueprints(ServerPlayer player) {
+        if (player == null) return 0;
+        try {
+            ServerLevel level = player.serverLevel();
+            if (level == null) return 0;
+            List<Entity> markers = markersNear(level, Collections.singletonList(player));
+            int sent = 0;
+            for (Entity marker : markers) {
+                if (AnchorBlueprintNet476.syncToPlayer(player, marker) > 0) sent++;
+            }
+            return sent;
+        } catch (Throwable failure) {
+            warn("anchor: blueprint copy skipped: " + failure);
+            return 0;
+        }
     }
 
     /** Forces a seal for the building a player stands in, if any. Used by the interact and the log. */
@@ -711,7 +769,8 @@ public final class NpcGraphAnchor420 {
         }
     }
 
-    private static net.minecraft.world.entity.EntityType markerType() {
+    /** Build 476: the marker's type, for the anchor itself and for Create's requirement registry. */
+    public static net.minecraft.world.entity.EntityType markerType() {
         net.minecraft.resources.ResourceLocation id =
                 net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("settledlands",
                         "guide_trigger");

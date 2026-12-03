@@ -113,6 +113,36 @@ def jar_calls(path):
 # game resolves through a class the base jar reaches by its *declaring* type, so the kind is the only thing
 # that differs; both are listed rather than guessed at.
 KNOWN_NEW = {
+    # Build 476: a Create schematic is saved by the CLIENT, and NeoForge never syncs an entity's
+    # persistent-data bag, so the marker in the exported .nbt was empty. The server now tells the
+    # client what the marker carries. Four targets the base jar never called by these owners:
+    #
+    # 1) Entity#getId - the network id the payload names. The base jar DOES call getId() with
+    #    invokevirtual, on GuideNpc and GuideCorpseNpc (dev/settledlands/npc/GuideNpc.class and
+    #    GuideCorpseNpc.class declare no getId of their own, nor does NpcProfile), so those calls
+    #    already resolve to Entity#getId()I in the running game. This build makes the same call on
+    #    the declaring type, which is why only the owner differs.
+    "net/minecraft/world/entity/Entity.getId()I": {"invokevirtual"},
+    # 2) PacketDistributor#sendToPlayersTrackingEntity - NeoForge 1.21.1,
+    #    src/main/java/net/neoforged/neoforge/network/PacketDistributor.java:89:
+    #      public static void sendToPlayersTrackingEntity(Entity entity, CustomPacketPayload payload,
+    #              CustomPacketPayload... payloads)
+    #    on `public final class PacketDistributor`, so invokestatic; the varargs parameter is an
+    #    array, exactly as in sendToPlayer, which the base jar already calls.
+    "net/neoforged/neoforge/network/PacketDistributor.sendToPlayersTrackingEntity(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;[Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V": {
+        "invokestatic"},
+    # 3) PlayerEvent.StartTracking#getTarget - NeoForge 1.21.1,
+    #    src/main/java/net/neoforged/neoforge/event/entity/player/PlayerEvent.java:261-275:
+    #      public static class StartTracking extends PlayerEvent { ... public Entity getTarget() }
+    #    A plain public instance method on a class: invokevirtual.
+    "net/neoforged/neoforge/event/entity/player/PlayerEvent$StartTracking.getTarget()Lnet/minecraft/world/entity/Entity;": {
+        "invokevirtual"},
+    # 4) The same event's inherited getEntity(). PlayerEvent declares `public Player getEntity()`
+    #    and the base jar already calls it with invokevirtual on PlayerLoggedInEvent,
+    #    PlayerRespawnEvent, PlayerChangedDimensionEvent and Clone - all subclasses of PlayerEvent,
+    #    none of which declares it. StartTracking is one more subclass (PlayerEvent.java:261).
+    "net/neoforged/neoforge/event/entity/player/PlayerEvent$StartTracking.getEntity()Lnet/minecraft/world/entity/player/Player;": {
+        "invokevirtual"},
     # Build 469: the «Редстоун сигнал» node reads the redstone power reaching a block. Nothing in the
     # base jar reads redstone at all, so there is no earlier call to copy the kind from.
     # SignalGetter is an *interface* (public interface net.minecraft.world.level.SignalGetter), so

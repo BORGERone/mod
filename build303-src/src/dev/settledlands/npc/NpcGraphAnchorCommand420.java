@@ -39,7 +39,8 @@ public final class NpcGraphAnchorCommand420 {
                     .then(Commands.literal("anchor")
                             .then(Commands.literal("seal").executes(NpcGraphAnchorCommand420::seal))
                             .then(Commands.literal("here").executes(NpcGraphAnchorCommand420::here))
-                            .then(Commands.literal("list").executes(NpcGraphAnchorCommand420::list)));
+                            .then(Commands.literal("list").executes(NpcGraphAnchorCommand420::list))
+                            .then(Commands.literal("sync").executes(NpcGraphAnchorCommand420::sync)));
             event.getDispatcher().register(root);
         } catch (Throwable failure) {
             BlockTrigger351.fail(failure);
@@ -74,6 +75,24 @@ public final class NpcGraphAnchorCommand420 {
             NpcGraphAnchor420.tell(player, line);
         }
         return 1;
+    }
+
+    /**
+     * Build 476: writes the anchors' lists into this player's own client, now.
+     *
+     * <p>A Create schematic is saved by the client, and an entity's persistent-data bag is never synced
+     * by the loader - so the mod sends it. This is the handle to force that before saving a blueprint,
+     * and the answer says how many markers went, which is the number the schematic will carry.</p>
+     */
+    private static int sync(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = player(context);
+        if (player == null) return 0;
+        int sent = NpcGraphAnchor420.syncBlueprints(player);
+        NpcGraphAnchor420.tell(player, sent > 0
+                ? "якорь: " + sent + " маркер(ов) отправлено клиенту - схематика, сохранённая сейчас,"
+                        + " увезёт их графы (Create печатает маркер бесплатно)"
+                : "якорь: рядом нет маркеров с графами - сначала /settledlands anchor seal");
+        return sent > 0 ? 1 : 0;
     }
 
     private static ServerPlayer player(CommandContext<CommandSourceStack> context) {

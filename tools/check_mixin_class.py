@@ -742,6 +742,18 @@ FORBIDDEN_EXTERNAL_CLASSES = {
 }
 
 CONFIRMED_EXTERNAL_CLASSES = {
+    # Build 476: the anchor's blueprint copy is told to a client when it starts seeing the marker.
+    # Confirmed against the NeoForge 1.21.1 sources, not a stub:
+    #   src/main/java/net/neoforged/neoforge/event/entity/player/PlayerEvent.java:261
+    #       public static class StartTracking extends PlayerEvent {
+    #   :264  public StartTracking(Player player, Entity target)
+    #   :272  public Entity getTarget()
+    # It is a game-bus event (fired from ServerEntity#addPairing), so the handler sits with the other
+    # @SubscribeEvent methods of NpcGraphAnchorEvents420, on the same bus as its ServerTickEvent.Post.
+    "net/neoforged/neoforge/event/entity/player/PlayerEvent$StartTracking":
+        "Build 476: NeoForge 1.21.1 PlayerEvent.java:261-275 - public static class StartTracking "
+        "extends PlayerEvent, with public Entity getTarget(); fired when a player begins to receive "
+        "an entity, which is when the anchor tells that client what the marker carries",
     "net/neoforged/neoforge/common/util/TriState":
         "Build 474: NeoForge 1.21.1 common/util/TriState.java:6,11-23 - public enum with TRUE, "
         "DEFAULT, FALSE and isTrue/isDefault/isFalse; the argument type of "
@@ -857,6 +869,26 @@ def external_class_refs(classes):
 #   reading the wrapping constructor, and the client died with NoSuchMethodError on the first frame. A new
 #   external member is confirmed only when the evidence shows the exact shape, not the name.
 CONFIRMED_EXTERNAL = {
+    # Build 476, "a Create schematic carries the anchor". Two calls the base jar never made, both
+    # confirmed against the NeoForge 1.21.1 sources rather than a stub:
+    #   src/main/java/net/neoforged/neoforge/network/PacketDistributor.java:89
+    #       public static void sendToPlayersTrackingEntity(Entity entity, CustomPacketPayload payload,
+    #               CustomPacketPayload... payloads) {
+    #   :92     } else if (entity.level().getChunkSource() instanceof ServerChunkCache chunkCache) {
+    #   :93         chunkCache.broadcast(entity, makeClientboundPacket(payload, payloads));
+    #   The class is `public final class PacketDistributor`, so the call is invokestatic, and the
+    #   varargs parameter is an array of CustomPacketPayload - the same shape the base jar already
+    #   uses for sendToPlayer(ServerPlayer, CustomPacketPayload, CustomPacketPayload...).
+    ("net/neoforged/neoforge/network/PacketDistributor", "sendToPlayersTrackingEntity",
+     "(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;"
+     "[Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)V"):
+        "Build 476 anchor: tell every client that can see the marker what its NBT carries",
+    #   src/main/java/net/neoforged/neoforge/event/entity/player/PlayerEvent.java:272
+    #       public Entity getTarget()          (inside public static class StartTracking)
+    #   A plain public instance method on a class, so invokevirtual.
+    ("net/neoforged/neoforge/event/entity/player/PlayerEvent$StartTracking", "getTarget",
+     "()Lnet/minecraft/world/entity/Entity;"):
+        "Build 476 anchor: the entity this player started seeing",
     # Build 474, "no editor on a plain right click". The base jar never called this, because build 373
     # had removed it from the mirror after build 371 called it with the WRONG ARGUMENT TYPE
     # (Event.Result) and threw NoSuchMethodError - the method itself was never the problem. Confirmed
