@@ -305,13 +305,20 @@ public final class TrialModuleCard447 {
             double mouseX, double mouseY) {
         if (graph == null || canvas == null || graph.nodes == null) return null;
         double limit = Math.max(HIT * 0.65D, HIT * canvas.zoom);
+        double best = limit * limit;
+        Node found = null;
+        // Build 475: nearest pin wins, like the stock port test - see TrialCard446#cardAt.
         for (Node node : graph.nodes.values()) {
             if (!TrialModule447.isModuleNode(node)) continue;
             double dx = mouseX - outputPinScreenX(canvas, node);
             double dy = mouseY - outputPinScreenY(canvas, node);
-            if (dx * dx + dy * dy <= limit * limit) return node;
+            double dist = dx * dx + dy * dy;
+            if (dist <= best) {
+                best = dist;
+                found = node;
+            }
         }
-        return null;
+        return found;
     }
 
     /** Hits the left conditional-input socket on {@code SLOT_MOBS} / {@code SLOT_REWARDS} cards. */
@@ -319,13 +326,19 @@ public final class TrialModuleCard447 {
             double mouseX, double mouseY) {
         if (graph == null || canvas == null || graph.nodes == null) return null;
         double limit = Math.max(HIT * 0.65D, HIT * canvas.zoom);
+        double best = limit * limit;
+        Node found = null;
         for (Node node : graph.nodes.values()) {
             if (!TrialModule447.supportsConditionalInput(node)) continue;
             double dx = mouseX - inputPinScreenX(canvas, node);
             double dy = mouseY - inputPinScreenY(canvas, node);
-            if (dx * dx + dy * dy <= limit * limit) return node;
+            double dist = dx * dx + dy * dy;
+            if (dist <= best) {
+                best = dist;
+                found = node;
+            }
         }
-        return null;
+        return found;
     }
 
     /** Returns {@code {hub.id, slot}} if the cursor is on one of the 8 left input slots of a hub card, else null. */
@@ -333,6 +346,10 @@ public final class TrialModuleCard447 {
             double mouseX, double mouseY) {
         if (graph == null || canvas == null || graph.nodes == null) return null;
         double limit = Math.max(HIT * 0.65D, HIT * canvas.zoom);
+        double best = limit * limit;
+        int[] found = null;
+        // Build 475: the nearest pin answers. Zoomed out, the reach floor is wider than the 18-unit
+        // row spacing, so several rows are in range at once; taking the first gave the row above.
         for (Node hub : graph.nodes.values()) {
             if (!TrialGraph446.isTrialNode(hub)) continue;
             double px = TrialCard446.inputPinScreenX(canvas, hub);
@@ -341,12 +358,14 @@ public final class TrialModuleCard447 {
             for (int s = 0; s < TrialModule447.MODULE_COUNT; s++) {
                 double py = TrialCard446.inputPinScreenY(canvas, hub, s);
                 double dy = mouseY - py;
-                if (dx * dx + dy * dy <= limit * limit) {
-                    return new int[] { hub.id, s };
+                double dist = dx * dx + dy * dy;
+                if (dist <= best) {
+                    best = dist;
+                    found = new int[] { hub.id, s };
                 }
             }
         }
-        return null;
+        return found;
     }
 
     /** Returns the connected module node whose wire to the hub passes under the cursor, or null. */

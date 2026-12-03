@@ -75,6 +75,15 @@ public final class TrialCard446 {
         return INPUT_PIN_Y0 + rowOf(slot) * INPUT_PIN_STEP;
     }
 
+    /**
+     * Build 475: the module slot painted on a display row - the inverse of {@link #rowOf}. The canvas
+     * port geometry asks by row, so the stock port test and the card read the same table.
+     */
+    public static int slotOnRow(int row) {
+        if (row < 0) return ROW_ORDER[0];
+        return row < ROW_ORDER.length ? ROW_ORDER[row] : ROW_ORDER[ROW_ORDER.length - 1];
+    }
+
     public static double inputPinScreenX(NpcGraphCanvas canvas, Node hub) {
         return canvas == null || hub == null ? 0.0D : canvas.screenX(hub.x);
     }
@@ -201,13 +210,22 @@ public final class TrialCard446 {
     public static Node cardAt(NpcDialogueGraph graph, NpcGraphCanvas canvas, double mouseX, double mouseY) {
         if (graph == null || canvas == null || graph.nodes == null) return null;
         double limit = Math.max(HIT * 0.65D, HIT * canvas.zoom);
+        double best = limit * limit;
+        Node found = null;
+        // Build 475: the NEAREST pin wins, not the first one in range. The stock port test picks the
+        // nearest too; taking the first made the answer depend on node order once the reach floor
+        // (HIT * 0.65) is wider than the gap between two pins, which is what happens zoomed out.
         for (Node node : graph.nodes.values()) {
             if (!TrialGraph446.isTrialNode(node)) continue;
             double dx = mouseX - pinScreenX(canvas, node);
             double dy = mouseY - pinScreenY(canvas, node);
-            if (dx * dx + dy * dy <= limit * limit) return node;
+            double dist = dx * dx + dy * dy;
+            if (dist <= best) {
+                best = dist;
+                found = node;
+            }
         }
-        return null;
+        return found;
     }
 
     public static Node wireAt(NpcDialogueGraph graph, NpcGraphCanvas canvas, double mouseX, double mouseY) {
