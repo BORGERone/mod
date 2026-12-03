@@ -3,10 +3,12 @@ package dev.settledlands.npc;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -21,6 +23,10 @@ import net.minecraft.world.phys.Vec3;
 public final class RadiusZone456 {
 
     public static final String NBT_SQUARE_ZONE = "SquareZone456";
+    /** Build 468: per-node radius-ring height (blocks above the topmost block's bottom face). */
+    public static final String NBT_RADIUS_HEIGHT = "RadiusHeight468";
+    public static final int DEFAULT_HEIGHT = 1;
+    public static final int MAX_HEIGHT = 64;
 
     private static final double RING_LIFT = 0.12D;
 
@@ -28,6 +34,13 @@ public final class RadiusZone456 {
         boolean settledlands$isSquareZone456();
 
         void settledlands$setSquareZone456(boolean square);
+    }
+
+    /** Build 468: stores the ring height directly on the node (mirrors {@link ZoneShapeHost}). */
+    public interface ZoneHeightHost {
+        int settledlands$radiusHeight468();
+
+        void settledlands$setRadiusHeight468(int height);
     }
 
     /** Lightweight pass context for {@code RadiusPass354} &amp; {@code GuideDialogue} radius checks. */
@@ -49,8 +62,39 @@ public final class RadiusZone456 {
 
     private static final Map<NpcDialogueGraph.Node, Boolean> FALLBACK_SQUARE =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<NpcDialogueGraph.Node, Integer> FALLBACK_HEIGHT =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private RadiusZone456() {}
+
+    /** Clamps a ring height to {@code [1, MAX_HEIGHT]}; an unset node field (0) reads as the default 1. */
+    public static int clampHeight(int height) {
+        return Math.max(DEFAULT_HEIGHT, Math.min(MAX_HEIGHT, height));
+    }
+
+    /** Build 468: the ring height of a radius node (default {@link #DEFAULT_HEIGHT}). */
+    public static int getHeight(NpcDialogueGraph.Node node) {
+        if (node == null) return DEFAULT_HEIGHT;
+        Object raw = node;
+        if (raw instanceof ZoneHeightHost host) {
+            return clampHeight(host.settledlands$radiusHeight468());
+        }
+        Integer v = FALLBACK_HEIGHT.get(node);
+        return v == null ? DEFAULT_HEIGHT : clampHeight(v);
+    }
+
+    public static void setHeight(NpcDialogueGraph.Node node, int height) {
+        if (node == null) return;
+        int v = clampHeight(height);
+        Object raw = node;
+        if (raw instanceof ZoneHeightHost host) {
+            host.settledlands$setRadiusHeight468(v);
+        } else if (v != DEFAULT_HEIGHT) {
+            FALLBACK_HEIGHT.put(node, v);
+        } else {
+            FALLBACK_HEIGHT.remove(node);
+        }
+    }
 
     public static boolean isSquare(NpcDialogueGraph.Node node) {
         if (node == null || !RadiusPass354.isRadiusNode(node)) return false;
@@ -104,6 +148,13 @@ public final class RadiusZone456 {
     private static final long VISUAL_PERIOD = 2L;
     private static final double RING_STEP = Math.PI / 20.0D;
     private static final double TAU = Math.PI * 2.0D;
+    /**
+     * Build 468: the square ring uses the SAME sparse point count as the circle (12). A dense ring
+     * (~1 point per block) reads as a static outline because a uniform band shifting under itself
+     * shows no gaps to track; a handful of discrete points travelling around the perimeter makes the
+     * motion obvious, exactly like the circular ring.
+     */
+    private static final int SQUARE_RING_POINTS = 12;
 
     /**
      * Build 467: renders the square zone border as a ring of particles that <b>travel around the
@@ -112,25 +163,67 @@ public final class RadiusZone456 {
      * the four edges every visual tick, so the motion is clearly visible in square mode too.
      *
      * <p>The travel phase uses the same {@code (gameTime / VISUAL_PERIOD) * RING_STEP} clock as the
-     * circle, so both shapes animate at the same speed. Point density scales with the perimeter
-     * (~1 point per block, minimum 12) so the square footprint stays readable at any size.</p>
+     * circle, so both shapes animate at the same speed. Build 468: the ring is a sparse set of
+     * {@link #SQUARE_RING_POINTS} discrete points (like the circle's 12), not a dense per-block band,
+     * so the travel is clearly visible instead of reading as a static outline.</p>
      */
     public static void drawSquareOutline(ServerLevel level, double cx, double y, double cz,
-            int r, long gameTime) {
+            int r, long gameTime, int height) {
         if (level == null) return;
         int clamped = Math.max(1, Math.min(96, r));
-        double py = y + RING_LIFT;
+        int h = clampHeight(height);
         double minX = cx - clamped;
         double minZ = cz - clamped;
         double side = clamped * 2.0D;
-        double perimeter = side * 4.0D;
-        int points = Math.max(12, (int) Math.round(perimeter));
         double phaseFrac = travelPhase(gameTime);
-        for (int i = 0; i < points; i++) {
-            double t = (phaseFrac + (double) i / (double) points) % 1.0D;
+        for (int i = 0; i < SQUARE_RING_POINTS; i++) {
+            double t = (phaseFrac + (double) i / (double) SQUARE_RING_POINTS) % 1.0D;
             double[] xz = squareOutlinePoint(minX, minZ, side, t);
+            double py = surfaceY(level, xz[0], xz[1], y) + (h - 1) + RING_LIFT;
             spark(level, xz[0], py, xz[1]);
         }
+    }
+
+    /**
+     * Build 468: the circular ring, drawn with the same sparse travelling points as
+     * {@code RadiusPass354.ring} but draping over the terrain and lifted by the node's ring height,
+     * so a circle and a square share one look. Each point sits on the bottom face of the topmost
+     * solid block at its column, raised by {@code height - 1} blocks (default 1 = on that face).
+     */
+    public static void drawCircleOutline(ServerLevel level, double cx, double y, double cz,
+            int r, long gameTime, int height) {
+        if (level == null) return;
+        int clamped = Math.max(1, Math.min(64, r));
+        int h = clampHeight(height);
+        double phase = ((double) (gameTime / VISUAL_PERIOD) * RING_STEP) % TAU;
+        double step = TAU / SQUARE_RING_POINTS;
+        for (int i = 0; i < SQUARE_RING_POINTS; i++) {
+            double angle = phase + i * step;
+            double px = cx + Math.cos(angle) * clamped;
+            double pz = cz + Math.sin(angle) * clamped;
+            double py = surfaceY(level, px, pz, y) + (h - 1) + RING_LIFT;
+            spark(level, px, py, pz);
+        }
+    }
+
+    /**
+     * Build 468: the Y of the bottom face of the topmost solid block at column {@code (x, z)}, found
+     * by scanning down a bounded window around {@code anchorY}. Falls back to {@code anchorY} when no
+     * solid block is found (or the level is null), so the ring never disappears over a void.
+     */
+    public static double surfaceY(ServerLevel level, double x, double z, double anchorY) {
+        if (level == null) return anchorY;
+        int bx = (int) Math.floor(x);
+        int bz = (int) Math.floor(z);
+        int startY = (int) Math.floor(anchorY) + 16;
+        int minY = startY - 40;
+        for (int yy = startY; yy >= minY; yy--) {
+            BlockState state = level.getBlockState(new BlockPos(bx, yy, bz));
+            if (state != null && !state.isAir()) {
+                return yy;
+            }
+        }
+        return anchorY;
     }
 
     /**

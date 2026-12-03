@@ -84,6 +84,10 @@ public abstract class VarGraphIoMixin453 {
             if (RadiusPass354.isRadiusNode(n) && RadiusZone456.isSquare(n)) {
                 nt.putBoolean(RadiusZone456.NBT_SQUARE_ZONE, true);
             }
+            if (RadiusPass354.isRadiusNode(n)
+                    && RadiusZone456.getHeight(n) != RadiusZone456.DEFAULT_HEIGHT) {
+                nt.putInt(RadiusZone456.NBT_RADIUS_HEIGHT, RadiusZone456.getHeight(n));
+            }
         }
     }
 
@@ -106,6 +110,9 @@ public abstract class VarGraphIoMixin453 {
                 }
                 if (nt.contains(RadiusZone456.NBT_SQUARE_ZONE) && RadiusPass354.isRadiusNode(n)) {
                     RadiusZone456.setSquare(n, nt.getBoolean(RadiusZone456.NBT_SQUARE_ZONE));
+                }
+                if (nt.contains(RadiusZone456.NBT_RADIUS_HEIGHT) && RadiusPass354.isRadiusNode(n)) {
+                    RadiusZone456.setHeight(n, nt.getInt(RadiusZone456.NBT_RADIUS_HEIGHT));
                 }
             }
         }

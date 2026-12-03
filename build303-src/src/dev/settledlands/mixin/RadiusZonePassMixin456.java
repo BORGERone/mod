@@ -38,11 +38,6 @@ public abstract class RadiusZonePassMixin456 {
     }
 
     @Shadow
-    private static void ring(ServerLevel level, double cx, double y, double cz, int r, long time) {
-        throw new AssertionError();
-    }
-
-    @Shadow
     private static int kind(NpcDialogueGraph.Node node) {
         throw new AssertionError();
     }
@@ -72,10 +67,11 @@ public abstract class RadiusZonePassMixin456 {
             double cx, double y, double cz, int r, long time) {
         NpcDialogueGraph.Node cur = RING_NODE.get();
         RING_NODE.remove();
+        int height = RadiusZone456.getHeight(cur);
         if (RadiusZone456.isSquare(cur)) {
-            RadiusZone456.drawSquareOutline(level, cx, y, cz, r, time);
+            RadiusZone456.drawSquareOutline(level, cx, y, cz, r, time, height);
         } else {
-            ring(level, cx, y, cz, r, time);
+            RadiusZone456.drawCircleOutline(level, cx, y, cz, r, time, height);
         }
     }
 
@@ -105,10 +101,11 @@ public abstract class RadiusZonePassMixin456 {
             double cx, double y, double cz, int r, long time) {
         NpcDialogueGraph.Node cur = RING_NODE.get();
         RING_NODE.remove();
+        int height = RadiusZone456.getHeight(cur);
         if (RadiusZone456.isSquare(cur)) {
-            RadiusZone456.drawSquareOutline(level, cx, y, cz, r, time);
+            RadiusZone456.drawSquareOutline(level, cx, y, cz, r, time, height);
         } else {
-            ring(level, cx, y, cz, r, time);
+            RadiusZone456.drawCircleOutline(level, cx, y, cz, r, time, height);
         }
     }
 

@@ -60,6 +60,53 @@ public final class RadiusZoneUi456 {
         return 22;
     }
 
+    /**
+     * Build 468: adds the «Высота» ring-height row (a − / value / + stepper) under the shape toggle
+     * and returns its consumed height. The height lifts the radius ring above the topmost block's
+     * bottom face (default 1 = on that face); it is a visual parameter and does not change detection.
+     */
+    public static int addHeightRow(
+            Host host,
+            NpcDialogueGraph.Node node,
+            int x,
+            int y,
+            int width,
+            int inspectorY,
+            int inspectorH) {
+        if (host == null || node == null || !RadiusPass354.isRadiusNode(node)) return 0;
+        int bw = 20;
+        Button dec = host.settledlands$button456(
+                "gui.settledlands.radius_height_dec", x, y, bw, 16,
+                () -> {
+                    host.settledlands$remember456();
+                    RadiusZone456.setHeight(node, RadiusZone456.getHeight(node) - 1);
+                    host.settledlands$changed456();
+                    host.settledlands$save456();
+                    host.settledlands$widgets456();
+                });
+        Button label = host.settledlands$button456(
+                "gui.settledlands.radius_height_label", x + bw + 2, y, width - 2 * bw - 4, 16,
+                () -> { });
+        Button inc = host.settledlands$button456(
+                "gui.settledlands.radius_height_inc", x + width - bw, y, bw, 16,
+                () -> {
+                    host.settledlands$remember456();
+                    RadiusZone456.setHeight(node, RadiusZone456.getHeight(node) + 1);
+                    host.settledlands$changed456();
+                    host.settledlands$save456();
+                    host.settledlands$widgets456();
+                });
+        if (dec == null || label == null || inc == null) return 0;
+        label.setMessage(Component.translatable(
+                "gui.settledlands.radius_height_value", RadiusZone456.getHeight(node)));
+        label.active = false;
+        boolean vis = y >= inspectorY + 22 && y + 16 <= inspectorY + inspectorH - 4;
+        dec.visible = vis;
+        label.visible = vis;
+        inc.visible = vis;
+        return 22;
+    }
+
     /** Renders a compact shape badge ("□ Квадрат" or "○ Круг") on the top-right header of CHECK/RADIUS cards. */
     public static void drawCardBadge(
             NpcDialogueGraphScreen screen,

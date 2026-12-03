@@ -11,12 +11,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Build 456: stores the square-vs-circle zone flag directly on {@link NpcDialogueGraph.Node} and
  * preserves it across {@link NpcDialogueGraph.Node#copy()} (undo/redo snapshots). Zero lambdas.
+ *
+ * <p>Build 468: also stores the radius-ring height on the node (default 1) and preserves it across
+ * copy, mirroring the shape flag.</p>
  */
 @Mixin(targets = "dev.settledlands.npc.NpcDialogueGraph$Node", remap = false)
-public abstract class RadiusZoneNodeMixin456 implements RadiusZone456.ZoneShapeHost {
+public abstract class RadiusZoneNodeMixin456
+        implements RadiusZone456.ZoneShapeHost, RadiusZone456.ZoneHeightHost {
 
     @Unique
     private boolean settledlands$squareZone456;
+
+    @Unique
+    private int settledlands$radiusHeightField468;
 
     @Override
     public boolean settledlands$isSquareZone456() {
@@ -28,6 +35,16 @@ public abstract class RadiusZoneNodeMixin456 implements RadiusZone456.ZoneShapeH
         this.settledlands$squareZone456 = square;
     }
 
+    @Override
+    public int settledlands$radiusHeight468() {
+        return this.settledlands$radiusHeightField468;
+    }
+
+    @Override
+    public void settledlands$setRadiusHeight468(int height) {
+        this.settledlands$radiusHeightField468 = height;
+    }
+
     @Inject(method = "copy()Ldev/settledlands/npc/NpcDialogueGraph$Node;",
             at = @At("RETURN"), remap = false)
     private void settledlands$copySquareZone456(
@@ -35,6 +52,7 @@ public abstract class RadiusZoneNodeMixin456 implements RadiusZone456.ZoneShapeH
         NpcDialogueGraph.Node copy = cir.getReturnValue();
         if (copy != null) {
             RadiusZone456.setSquare(copy, this.settledlands$squareZone456);
+            RadiusZone456.setHeight(copy, this.settledlands$radiusHeightField468);
         }
     }
 }

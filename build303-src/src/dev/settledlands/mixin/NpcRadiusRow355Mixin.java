@@ -134,6 +134,10 @@ public abstract class NpcRadiusRow355Mixin implements RadiusZoneUi456.Host {
             int shapeY = inspectorY + 24 - sidebarScroll + sidebarHeight + 2;
             sidebarHeight += RadiusZoneUi456.addShapeToggleRow(
                     this, node, x, shapeY, width, inspectorY, inspectorH);
+
+            int heightY = inspectorY + 24 - sidebarScroll + sidebarHeight + 2;
+            sidebarHeight += RadiusZoneUi456.addHeightRow(
+                    this, node, x, heightY, width, inspectorY, inspectorH);
         } finally {
             buildingInspector = false;
         }
