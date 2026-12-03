@@ -140,11 +140,14 @@ public final class TrialMobPool449 {
 
             String idPart;
             String weightPart = null;
+            String chancePart = null;
             int pipe = trimmed.indexOf('|');
             int star = trimmed.indexOf('*');
             if (pipe >= 0) {
-                idPart = trimmed.substring(0, pipe).trim();
-                weightPart = trimmed.substring(pipe + 1).trim();
+                String[] parts = trimmed.split("\\|", -1);
+                idPart = parts[0].trim();
+                if (parts.length >= 2) weightPart = parts[1].trim();
+                if (parts.length >= 3) chancePart = parts[2].trim();
             } else if (star >= 0) {
                 idPart = trimmed.substring(0, star).trim();
                 weightPart = trimmed.substring(star + 1).trim();
@@ -162,7 +165,17 @@ public final class TrialMobPool449 {
                 w = rr.min;
                 if (rr.isRange()) wr = rr.format();
             }
-            out.add(new TrialConfig446.SpawnEntry(normId, w, wr));
+            // Build 465: optional third column is the manual spawn chance (percent, or a range).
+            int ch = 100;
+            String cr = "";
+            if (chancePart != null && !chancePart.isEmpty()) {
+                RangeSpec450.IntRange rc = parseChanceRangeInput(chancePart);
+                if (rc != null) {
+                    ch = rc.min;
+                    if (rc.isRange()) cr = rc.format();
+                }
+            }
+            out.add(new TrialConfig446.SpawnEntry(normId, w, wr, ch, cr));
         }
         return out;
     }
@@ -170,14 +183,15 @@ public final class TrialMobPool449 {
     public static String formatPoolFile(String fileName, List<TrialConfig446.SpawnEntry> entries) {
         StringBuilder sb = new StringBuilder();
         sb.append("# SettledLands Mob Pool: ").append(fileName == null ? "" : fileName).append('\n');
-        sb.append("# Format: entity_id | weight_or_range\n");
+        sb.append("# Format: entity_id | weight_or_range | chance_or_range\n");
         if (entries != null) {
             int count = 0;
             for (TrialConfig446.SpawnEntry e : entries) {
                 if (e == null || count >= MAX_ENTRIES) continue;
                 String id = TrialConfig446.normalizeId(e.entityId);
                 if (id == null || !id.contains(":")) continue;
-                sb.append(id).append(" | ").append(formatWeightToken(e)).append('\n');
+                sb.append(id).append(" | ").append(formatWeightToken(e))
+                        .append(" | ").append(formatChanceToken(e)).append('\n');
                 count++;
             }
         }
@@ -193,7 +207,7 @@ public final class TrialMobPool449 {
             String id = TrialConfig446.normalizeId(e.entityId);
             if (id == null || !id.contains(":")) continue;
             if (sb.length() > 0) sb.append('\n');
-            sb.append(id).append('|').append(formatWeightToken(e));
+            sb.append(id).append('|').append(formatWeightToken(e)).append('|').append(formatChanceToken(e));
             count++;
         }
         return sb.toString();
@@ -209,10 +223,19 @@ public final class TrialMobPool449 {
             String id = p.length >= 1 ? TrialConfig446.normalizeId(p[0]) : null;
             if (id == null || !id.contains(":")) continue;
             RangeSpec450.IntRange rr = p.length >= 2 ? parseWeightRangeInput(p[1]) : null;
+            int ch = 100;
+            String cr = "";
+            if (p.length >= 3) {
+                RangeSpec450.IntRange rc = parseChanceRangeInput(p[2]);
+                if (rc != null) {
+                    ch = rc.min;
+                    if (rc.isRange()) cr = rc.format();
+                }
+            }
             if (rr != null) {
-                out.add(new TrialConfig446.SpawnEntry(id, rr.min, rr.isRange() ? rr.format() : ""));
+                out.add(new TrialConfig446.SpawnEntry(id, rr.min, rr.isRange() ? rr.format() : "", ch, cr));
             } else {
-                out.add(new TrialConfig446.SpawnEntry(id, parseWeight(p.length >= 2 ? p[1] : "", 1)));
+                out.add(new TrialConfig446.SpawnEntry(id, parseWeight(p.length >= 2 ? p[1] : "", 1), "", ch, cr));
             }
         }
         return out;
@@ -294,6 +317,42 @@ public final class TrialMobPool449 {
             if (rr != null && rr.isRange()) return rr.format();
         }
         return Integer.toString(clampWeight(e.weight));
+    }
+
+    // ---- Build 465: manual chance column --------------------------------------
+
+    private static String formatChanceToken(TrialConfig446.SpawnEntry e) {
+        if (e.chanceRange != null && !e.chanceRange.isBlank()) {
+            RangeSpec450.IntRange rr = parseChanceRangeInput(e.chanceRange);
+            if (rr != null && rr.isRange()) return rr.format();
+        }
+        return Integer.toString(clampChance(e.chancePercent));
+    }
+
+    public static RangeSpec450.IntRange parseChanceRangeInput(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        if (!RangeSpec450.hasRangeSeparator(raw)) {
+            Integer single = parseChanceInput(raw);
+            return single == null ? null : new RangeSpec450.IntRange(single, single);
+        }
+        RangeSpec450.IntRange r = RangeSpec450.tryParseInt(raw, 0, 100);
+        if (r == null) return null;
+        return new RangeSpec450.IntRange(clampChance(r.min), clampChance(r.max));
+    }
+
+    public static Integer parseChanceInput(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            int v = Integer.parseInt(raw.trim());
+            if (v < 0 || v > 100) return null;
+            return v;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    public static int clampChance(int c) {
+        return Math.max(0, Math.min(100, c));
     }
 
     public static RangeSpec450.IntRange parseWeightRangeInput(String raw) {

@@ -101,17 +101,27 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
     private static final class RowData {
         String entityId;
         String weightText;
+        String chanceText;
 
         RowData(String entityId, int weight) {
-            this(entityId, weight, "");
+            this(entityId, weight, "", 100, "");
         }
 
         RowData(String entityId, int weight, String weightRange) {
+            this(entityId, weight, weightRange, 100, "");
+        }
+
+        RowData(String entityId, int weight, String weightRange, int chance, String chanceRange) {
             this.entityId = entityId == null ? "minecraft:zombie" : entityId;
             if (weightRange != null && !weightRange.isBlank()) {
                 this.weightText = weightRange;
             } else {
                 this.weightText = Integer.toString(TrialMobPool449.clampWeight(weight));
+            }
+            if (chanceRange != null && !chanceRange.isBlank()) {
+                this.chanceText = chanceRange;
+            } else {
+                this.chanceText = Integer.toString(TrialMobPool449.clampChance(chance));
             }
         }
 
@@ -124,27 +134,38 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
             return rr == null ? -1 : rr.min;
         }
 
+        RangeSpec450.IntRange parsedChanceRange() {
+            return TrialMobPool449.parseChanceRangeInput(chanceText);
+        }
+
         TrialConfig446.SpawnEntry toEntry() {
             String norm = TrialConfig446.normalizeId(entityId);
             RangeSpec450.IntRange rr = parsedRange();
             if (norm == null || !norm.contains(":") || rr == null || rr.min <= 0) return null;
-            return new TrialConfig446.SpawnEntry(norm, rr.min, rr.isRange() ? rr.format() : "");
+            RangeSpec450.IntRange rc = parsedChanceRange();
+            int ch = rc == null ? 100 : rc.min;
+            String cr = (rc != null && rc.isRange()) ? rc.format() : "";
+            return new TrialConfig446.SpawnEntry(norm, rr.min, rr.isRange() ? rr.format() : "", ch, cr);
         }
     }
 
     private static final class RowSlot {
         EditBox weightBox;
+        EditBox chanceBox;
         Button delBtn;
 
         void setVisible(boolean visible, boolean canDelete) {
             weightBox.visible = visible;
             weightBox.setEditable(visible);
+            chanceBox.visible = visible;
+            chanceBox.setEditable(visible);
             delBtn.visible = visible;
             delBtn.active = visible && canDelete;
         }
 
         void clearFocus() {
             weightBox.setFocused(false);
+            chanceBox.setFocused(false);
         }
     }
 
@@ -271,6 +292,13 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
             slot.weightBox.setFilter(TrialModuleClient447.intRangeFilter());
             slot.weightBox.setResponder(val -> onRowWeightChanged(slotIdx, val));
             addRenderableWidget(slot.weightBox);
+
+            slot.chanceBox = new EditBox(font, pctX, wy, pctW, 18, Component.empty());
+            slot.chanceBox.setMaxLength(15);
+            slot.chanceBox.setHint(Component.literal("100"));
+            slot.chanceBox.setFilter(TrialModuleClient447.intRangeFilter());
+            slot.chanceBox.setResponder(val -> onRowChanceChanged(slotIdx, val));
+            addRenderableWidget(slot.chanceBox);
 
             slot.delBtn = Button.builder(Component.literal("x"), b -> deleteRowAtSlot(slotIdx))
                     .bounds(delX, wy, 20, 18)
@@ -416,11 +444,11 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
         if ("OK".equals(status)) {
             List<TrialConfig446.SpawnEntry> entries = TrialMobPool449.decodeEntriesWire(lines, 2);
             for (TrialConfig446.SpawnEntry e : entries) {
-                rowsData.add(new RowData(e.entityId, e.weight, e.weightRange));
+                rowsData.add(new RowData(e.entityId, e.weight, e.weightRange, e.chancePercent, e.chanceRange));
             }
             if (rowsData.isEmpty()) {
                 for (TrialConfig446.SpawnEntry e : TrialConfig446.defaultMobs()) {
-                    rowsData.add(new RowData(e.entityId, e.weight, e.weightRange));
+                    rowsData.add(new RowData(e.entityId, e.weight, e.weightRange, e.chancePercent, e.chanceRange));
                 }
             }
             loadedServerFile = file;
@@ -435,7 +463,7 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
                     ? TrialModule447.readMobs(sourceNode)
                     : TrialConfig446.defaultMobs();
             for (TrialConfig446.SpawnEntry e : seed) {
-                rowsData.add(new RowData(e.entityId, e.weight, e.weightRange));
+                rowsData.add(new RowData(e.entityId, e.weight, e.weightRange, e.chancePercent, e.chanceRange));
             }
             statusColor = 0xFFF5B841;
             statusText = Component.translatable("gui.settledlands.trial.mob_pool.new_hint").getString();
@@ -515,9 +543,11 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
                 int idx = rowScroll + s;
                 if (s < visRows && idx >= 0 && idx < rowsData.size()) {
                     slot.weightBox.setValue(rowsData.get(idx).weightText);
+                    slot.chanceBox.setValue(rowsData.get(idx).chanceText);
                     slot.setVisible(true, canDel);
                 } else {
                     slot.weightBox.setValue("");
+                    slot.chanceBox.setValue("");
                     slot.setVisible(false, false);
                 }
             }
@@ -531,6 +561,14 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
         int idx = rowScroll + slotIdx;
         if (idx < 0 || idx >= rowsData.size()) return;
         rowsData.get(idx).weightText = value == null ? "" : value;
+        markDirty();
+    }
+
+    private void onRowChanceChanged(int slotIdx, String value) {
+        if (suppressSync) return;
+        int idx = rowScroll + slotIdx;
+        if (idx < 0 || idx >= rowsData.size()) return;
+        rowsData.get(idx).chanceText = value == null ? "" : value;
         markDirty();
     }
 
@@ -756,8 +794,6 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
         graphics.drawString(font, TrialMobPreview449.clip(font, sumStr, panelW - 24),
                 panelX + 10, panelY + 48, 0xFF9AA5B8, false);
 
-        double[] chances = TrialMobPool449.computeEffectiveChancesPct(rowEntries);
-
         int hdrY = listTop - 13;
         graphics.drawString(font, Component.translatable("gui.settledlands.trial.mob_pool.col_mob"),
                 rowX, hdrY, 0xFF9AA5B8, false);
@@ -819,11 +855,11 @@ public final class TrialMobPoolEditorScreen449 extends Screen {
                 if (data.parsedWeight() <= 0) {
                     graphics.renderOutline(wgtX - 1, ry + 3, wgtW + 2, 20, 0xFFDD4444);
                 }
-
-                double pct = idx < chances.length ? chances[idx] : 0.0D;
-                String pctStr = formatPct(pct);
-                graphics.drawString(font, TrialMobPreview449.clip(font, pctStr, pctW),
-                        pctX, ry + 9, pct > 0.0D ? 0xFF93E2A2 : 0xFFDD6666, false);
+                // Build 465: the chance column is now an editable EditBox (manual percent), not a
+                // computed weight-share label; the box renders itself as a widget.
+                if (data.parsedChanceRange() == null) {
+                    graphics.renderOutline(pctX - 1, ry + 3, pctW + 2, 20, 0xFFDD4444);
+                }
             }
         }
 

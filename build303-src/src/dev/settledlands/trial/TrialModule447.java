@@ -193,11 +193,16 @@ public final class TrialModule447 {
         public int simultaneousMobs = 2;
         public int simultaneousMobsAddedPerPlayer = 1;
         public int spawnBatchSize = 1;
+        // Build 465: wave-weight budget (0 = legacy count mode).
+        public int maxWaveWeight = 0;
+        public int maxWaveWeightAddedPerPlayer = 0;
         public String totalMobsText = "";
         public String totalMobsAddedPerPlayerText = "";
         public String simultaneousMobsText = "";
         public String simultaneousMobsAddedPerPlayerText = "";
         public String spawnBatchSizeText = "";
+        public String maxWaveWeightText = "";
+        public String maxWaveWeightAddedPerPlayerText = "";
     }
 
     public static final class TimingData {
@@ -310,6 +315,17 @@ public final class TrialModule447 {
             d.spawnBatchSize = r.min;
             d.spawnBatchSizeText = r.isRange() ? r.format() : "";
         }
+        if (p.length >= 6) {
+            RangeSpec450.IntRange r = RangeSpec450.parseInt(p[5], d.maxWaveWeight, d.maxWaveWeight, 0, 100000);
+            d.maxWaveWeight = r.min;
+            d.maxWaveWeightText = r.isRange() ? r.format() : "";
+        }
+        if (p.length >= 7) {
+            RangeSpec450.IntRange r = RangeSpec450.parseInt(p[6], d.maxWaveWeightAddedPerPlayer,
+                    d.maxWaveWeightAddedPerPlayer, 0, 100000);
+            d.maxWaveWeightAddedPerPlayer = r.min;
+            d.maxWaveWeightAddedPerPlayerText = r.isRange() ? r.format() : "";
+        }
         return d;
     }
 
@@ -321,7 +337,9 @@ public final class TrialModule447 {
                 + intTok(v.totalMobsAddedPerPlayer, v.totalMobsAddedPerPlayerText, 0, 64) + "|"
                 + intTok(v.simultaneousMobs, v.simultaneousMobsText, 1, 64) + "|"
                 + intTok(v.simultaneousMobsAddedPerPlayer, v.simultaneousMobsAddedPerPlayerText, 0, 32) + "|"
-                + intTok(v.spawnBatchSize, v.spawnBatchSizeText, 1, 8);
+                + intTok(v.spawnBatchSize, v.spawnBatchSizeText, 1, 8) + "|"
+                + intTok(v.maxWaveWeight, v.maxWaveWeightText, 0, 100000) + "|"
+                + intTok(v.maxWaveWeightAddedPerPlayer, v.maxWaveWeightAddedPerPlayerText, 0, 100000);
     }
 
     public static TimingData readTiming(NpcDialogueGraph.Node node) {
@@ -698,6 +716,10 @@ public final class TrialModule447 {
                 d.simultaneousMobsText = c.ranges.getOrDefault("simultaneousMobs", "");
                 d.simultaneousMobsAddedPerPlayerText = c.ranges.getOrDefault("simultaneousMobsAddedPerPlayer", "");
                 d.spawnBatchSizeText = c.ranges.getOrDefault("spawnBatchSize", "");
+                d.maxWaveWeight = c.maxWaveWeight;
+                d.maxWaveWeightAddedPerPlayer = c.maxWaveWeightAddedPerPlayer;
+                d.maxWaveWeightText = c.ranges.getOrDefault("maxWaveWeight", "");
+                d.maxWaveWeightAddedPerPlayerText = c.ranges.getOrDefault("maxWaveWeightAddedPerPlayer", "");
                 writeWave(node, d);
             }
             case SLOT_TIMING -> {
@@ -765,11 +787,15 @@ public final class TrialModule447 {
                 dst.simultaneousMobs = d.simultaneousMobs;
                 dst.simultaneousMobsAddedPerPlayer = d.simultaneousMobsAddedPerPlayer;
                 dst.spawnBatchSize = d.spawnBatchSize;
+                dst.maxWaveWeight = d.maxWaveWeight;
+                dst.maxWaveWeightAddedPerPlayer = d.maxWaveWeightAddedPerPlayer;
                 putOrClearRange(dst, "totalMobs", d.totalMobsText);
                 putOrClearRange(dst, "totalMobsAddedPerPlayer", d.totalMobsAddedPerPlayerText);
                 putOrClearRange(dst, "simultaneousMobs", d.simultaneousMobsText);
                 putOrClearRange(dst, "simultaneousMobsAddedPerPlayer", d.simultaneousMobsAddedPerPlayerText);
                 putOrClearRange(dst, "spawnBatchSize", d.spawnBatchSizeText);
+                putOrClearRange(dst, "maxWaveWeight", d.maxWaveWeightText);
+                putOrClearRange(dst, "maxWaveWeightAddedPerPlayer", d.maxWaveWeightAddedPerPlayerText);
             }
             case SLOT_TIMING -> {
                 TimingData d = readTiming(node);

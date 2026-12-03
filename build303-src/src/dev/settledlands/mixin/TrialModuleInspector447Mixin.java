@@ -203,6 +203,12 @@ public abstract class TrialModuleInspector447Mixin {
         y = settledlands$intRow447(node, "gui.settledlands.trial.cfg.batch",
                 TrialModuleClient447.rangeText(d.spawnBatchSize, d.spawnBatchSizeText),
                 TrialModuleClient447.FIELD_WAVE_BATCH, x, y, width);
+        y = settledlands$intRow447(node, "gui.settledlands.trial.cfg.max_wave_weight",
+                TrialModuleClient447.rangeText(d.maxWaveWeight, d.maxWaveWeightText),
+                TrialModuleClient447.FIELD_WAVE_MAX_WEIGHT, x, y, width);
+        y = settledlands$intRow447(node, "gui.settledlands.trial.cfg.per_player_weight",
+                TrialModuleClient447.rangeText(d.maxWaveWeightAddedPerPlayer, d.maxWaveWeightAddedPerPlayerText),
+                TrialModuleClient447.FIELD_WAVE_WEIGHT_PER_PLAYER, x, y, width);
         return y;
     }
 

@@ -37,6 +37,8 @@ public final class TrialModuleClient447 {
     public static final int FIELD_WAVE_SIM = 12;
     public static final int FIELD_WAVE_SIM_PER_PLAYER = 13;
     public static final int FIELD_WAVE_BATCH = 14;
+    public static final int FIELD_WAVE_MAX_WEIGHT = 15;
+    public static final int FIELD_WAVE_WEIGHT_PER_PLAYER = 16;
 
     public static final int FIELD_TIMING_MIN = 20;
     public static final int FIELD_TIMING_MAX = 21;
@@ -350,6 +352,21 @@ public final class TrialModuleClient447 {
                     RangeSpec450.IntRange r = RangeSpec450.parseInt(raw, d.spawnBatchSize, d.spawnBatchSize, 1, 8);
                     d.spawnBatchSize = r.min;
                     d.spawnBatchSizeText = r.isRange() ? r.format() : "";
+                    TrialModule447.writeWave(node, d);
+                }
+                case FIELD_WAVE_MAX_WEIGHT -> {
+                    TrialModule447.WaveData d = TrialModule447.readWave(node);
+                    RangeSpec450.IntRange r = RangeSpec450.parseInt(raw, d.maxWaveWeight, d.maxWaveWeight, 0, 100000);
+                    d.maxWaveWeight = r.min;
+                    d.maxWaveWeightText = r.isRange() ? r.format() : "";
+                    TrialModule447.writeWave(node, d);
+                }
+                case FIELD_WAVE_WEIGHT_PER_PLAYER -> {
+                    TrialModule447.WaveData d = TrialModule447.readWave(node);
+                    RangeSpec450.IntRange r = RangeSpec450.parseInt(raw, d.maxWaveWeightAddedPerPlayer,
+                            d.maxWaveWeightAddedPerPlayer, 0, 100000);
+                    d.maxWaveWeightAddedPerPlayer = r.min;
+                    d.maxWaveWeightAddedPerPlayerText = r.isRange() ? r.format() : "";
                     TrialModule447.writeWave(node, d);
                 }
                 case FIELD_TIMING_MIN -> {
