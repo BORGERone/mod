@@ -295,22 +295,19 @@ def verify_build469_bytecode(jar_path: pathlib.Path, errors: list) -> None:
                     errors.append("%s missing %s" % (lang, key))
 
 
-def main(argv) -> int:
-    if len(argv) < 1:
-        print("usage: build469_check.py <jar>", file=sys.stderr)
-        return 2
-    jar_path = pathlib.Path(argv[0])
-    if not jar_path.is_file():
-        print(f"not found: {jar_path}", file=sys.stderr)
-        return 2
+def apply_inherited_retargets() -> bool:
+    """Retarget the inherited expectations that Build 469 deliberately changed.
 
-    # Build 467 changed the default budget 0 -> 200; retarget the inherited Probe465 expectation.
+    The older gate files are never edited: their probe sources are patched in memory, so every later
+    build that chains this suite (470+) gets the same three corrections from one place.
+    """
+    # Build 467 changed the default budget 0 -> 200.
     build465_check.PROBE465_JAVA = build465_check.PROBE465_JAVA.replace(
         'check(legacy.maxWaveWeight == 0, "default budget 0 (legacy)");',
         'check(legacy.maxWaveWeight == 200, "default budget 200 (Build 467)");')
 
     # Build 469 made the radius slot an activation input, so Probe452's "only pools take an input"
-    # expectation is retargeted here (the build-452 file itself is left untouched).
+    # expectation is retargeted here.
     old452 = ("            boolean expected = (s == TrialModule447.SLOT_MOBS "
               "|| s == TrialModule447.SLOT_REWARDS);")
     new452 = ("            boolean expected = (s == TrialModule447.SLOT_MOBS "
@@ -318,7 +315,7 @@ def main(argv) -> int:
               "                    || s == TrialModule447.SLOT_RADIUS); // Build 469 activation input")
     if old452 not in build452_check.PROBE452_JAVA:
         print("ERROR: Probe452 conditional-input expectation not found to retarget", file=sys.stderr)
-        return 1
+        return False
     build452_check.PROBE452_JAVA = build452_check.PROBE452_JAVA.replace(old452, new452)
 
     # Build 469 appends one palette row (redstone) after every existing row, so the two inherited
@@ -328,8 +325,22 @@ def main(argv) -> int:
         new_line = 'check(BlockMenu363.count() == %d,' % new_count
         if old_line not in build464_check.PROBE462_JAVA:
             print("ERROR: Probe462 %s row-count expectation not found" % where, file=sys.stderr)
-            return 1
+            return False
         build464_check.PROBE462_JAVA = build464_check.PROBE462_JAVA.replace(old_line, new_line)
+    return True
+
+
+def main(argv) -> int:
+    if len(argv) < 1:
+        print("usage: build469_check.py <jar>", file=sys.stderr)
+        return 2
+    jar_path = pathlib.Path(argv[0])
+    if not jar_path.is_file():
+        print(f"not found: {jar_path}", file=sys.stderr)
+        return 2
+
+    if not apply_inherited_retargets():
+        return 1
 
     build464_check.VERSION_464 = VERSION_469
     rc = build464_check.main([str(jar_path)])

@@ -23,7 +23,10 @@ import net.minecraft.world.phys.Vec3;
 public final class RadiusZone456 {
 
     public static final String NBT_SQUARE_ZONE = "SquareZone456";
-    /** Build 468: per-node radius-ring height (blocks above the topmost block's bottom face). */
+    /**
+     * Build 468: per-node radius-ring height, in blocks above the terrain surface. Build 470 fixed
+     * what that surface means: the ring sits on the top face of the topmost block, not inside it.
+     */
     public static final String NBT_RADIUS_HEIGHT = "RadiusHeight468";
     public static final int DEFAULT_HEIGHT = 1;
     public static final int MAX_HEIGHT = 64;
@@ -179,7 +182,7 @@ public final class RadiusZone456 {
         for (int i = 0; i < SQUARE_RING_POINTS; i++) {
             double t = (phaseFrac + (double) i / (double) SQUARE_RING_POINTS) % 1.0D;
             double[] xz = squareOutlinePoint(minX, minZ, side, t);
-            double py = surfaceY(level, xz[0], xz[1], y) + (h - 1) + RING_LIFT;
+            double py = ringY(level, xz[0], xz[1], y, h);
             spark(level, xz[0], py, xz[1]);
         }
     }
@@ -187,8 +190,9 @@ public final class RadiusZone456 {
     /**
      * Build 468: the circular ring, drawn with the same sparse travelling points as
      * {@code RadiusPass354.ring} but draping over the terrain and lifted by the node's ring height,
-     * so a circle and a square share one look. Each point sits on the bottom face of the topmost
-     * solid block at its column, raised by {@code height - 1} blocks (default 1 = on that face).
+     * so a circle and a square share one look. Each point sits on the surface of the topmost solid
+     * block at its column, raised by {@code height - 1} blocks (default 1 = on the surface itself),
+     * through {@link #ringY} so it is never buried inside a block.
      */
     public static void drawCircleOutline(ServerLevel level, double cx, double y, double cz,
             int r, long gameTime, int height) {
@@ -201,21 +205,25 @@ public final class RadiusZone456 {
             double angle = phase + i * step;
             double px = cx + Math.cos(angle) * clamped;
             double pz = cz + Math.sin(angle) * clamped;
-            double py = surfaceY(level, px, pz, y) + (h - 1) + RING_LIFT;
+            double py = ringY(level, px, pz, y, h);
             spark(level, px, py, pz);
         }
     }
 
     /**
-     * Build 468: the Y of the bottom face of the topmost solid block at column {@code (x, z)}, found
-     * by scanning down a bounded window around {@code anchorY}. Falls back to {@code anchorY} when no
-     * solid block is found (or the level is null), so the ring never disappears over a void.
+     * The Y of the bottom face of the topmost solid block at column {@code (x, z)}, found by scanning
+     * down from the anchor's own plane. Falls back to {@code anchorY} when no solid block is found
+     * (or the level is null), so the ring never disappears over a void.
+     *
+     * <p>Build 470: the scan starts <b>at</b> {@code anchorY}, not 16 above it. Starting above it let
+     * a dungeon ceiling win the scan, which put the ring in the roof instead of on the floor the
+     * author is standing on.</p>
      */
     public static double surfaceY(ServerLevel level, double x, double z, double anchorY) {
         if (level == null) return anchorY;
         int bx = (int) Math.floor(x);
         int bz = (int) Math.floor(z);
-        int startY = (int) Math.floor(anchorY) + 16;
+        int startY = (int) Math.floor(anchorY);
         int minY = startY - 40;
         for (int yy = startY; yy >= minY; yy--) {
             BlockState state = level.getBlockState(new BlockPos(bx, yy, bz));
@@ -224,6 +232,35 @@ public final class RadiusZone456 {
             }
         }
         return anchorY;
+    }
+
+    /**
+     * Build 470: the Y a ring point is actually drawn at - <b>on top of</b> the terrain, raised by
+     * {@code height - 1} blocks.
+     *
+     * <p>This is the fix for the ring vanishing in builds 468-469. Those builds drew the ring at the
+     * <em>bottom</em> face of the topmost block, which is a point <em>inside</em> that solid block:
+     * the block's own faces hid every particle, so both the circle and the square disappeared. The
+     * ring now sits on the block's top face (the walkable surface), where the point is in air.</p>
+     *
+     * <p>A second guard makes that promise hold even when the ring crosses a wall or a low ceiling:
+     * if the chosen point is still inside a block, it is lifted to the first free cell above it.</p>
+     */
+    public static double ringY(ServerLevel level, double x, double z, double anchorY, int height) {
+        int h = clampHeight(height);
+        double top = surfaceY(level, x, z, anchorY) + 1.0D;
+        double y = top + (h - 1) + RING_LIFT;
+        if (level == null) return y;
+        int bx = (int) Math.floor(x);
+        int bz = (int) Math.floor(z);
+        int by = (int) Math.floor(y);
+        for (int i = 0; i < 8; i++) {
+            BlockState state = level.getBlockState(new BlockPos(bx, by + i, bz));
+            if (state == null || state.isAir()) {
+                return (by + i) + RING_LIFT;
+            }
+        }
+        return y;
     }
 
     /**

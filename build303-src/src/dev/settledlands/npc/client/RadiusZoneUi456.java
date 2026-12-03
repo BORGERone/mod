@@ -62,8 +62,8 @@ public final class RadiusZoneUi456 {
 
     /**
      * Build 468: adds the «Высота» ring-height row (a − / value / + stepper) under the shape toggle
-     * and returns its consumed height. The height lifts the radius ring above the topmost block's
-     * bottom face (default 1 = on that face); it is a visual parameter and does not change detection.
+     * and returns its consumed height. The height lifts the radius ring above the terrain surface
+     * (default 1 = on the surface); it is a visual parameter and does not change detection.
      */
     public static int addHeightRow(
             Host host,
