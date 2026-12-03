@@ -53,11 +53,11 @@
 ## Ссылки
 
 <!-- DRIVE_IDS
-JAR=PLACEHOLDER_JAR
-SOURCE=PLACEHOLDER_SOURCE
-README=PLACEHOLDER_README
+JAR=1E3rwp0Wd7vaYDXmyycSw13IH4_Rryruy
+SOURCE=pending-upload-limit
+README=pending-upload-limit
 -->
 
-- JAR: https://drive.google.com/uc?export=download&id=PLACEHOLDER_JAR
-- Исходники: https://drive.google.com/uc?export=download&id=PLACEHOLDER_SOURCE
-- README: https://drive.google.com/uc?export=download&id=PLACEHOLDER_README
+- JAR: https://drive.google.com/uc?export=download&id=1E3rwp0Wd7vaYDXmyycSw13IH4_Rryruy
+- Исходники: архив `SettledLands-Build473-WhiteInput-Source.zip` собран и лежит в репозитории; загрузка на Drive упёрлась в лимит отправок — будет выложена следующим сообщением. Папка сборок: https://drive.google.com/drive/folders/0AB-al7DFuWhEUk9PVA
+- README: этот файл в репозитории (`README-Build473-RU.md`); на Drive — следующим сообщением.
