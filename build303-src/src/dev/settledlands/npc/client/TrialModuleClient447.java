@@ -10,6 +10,7 @@ import dev.settledlands.trial.TrialGraph446;
 import dev.settledlands.trial.TrialMobPool449;
 import dev.settledlands.trial.TrialMobPoolNet449;
 import dev.settledlands.trial.TrialModule447;
+import dev.settledlands.trial.TrialRadius472;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -297,6 +298,44 @@ public final class TrialModuleClient447 {
             requestInspectorRebuild();
             screen.settledlands$changed();
         };
+    }
+
+    // ---- Build 472: the activation card's ring controls ----------------------
+
+    /** «Отображение радиуса: Вкл / Выкл» - edits the wired radius node, or the card itself. */
+    public static Runnable toggleRingShownAction(NpcDialogueGraphScreen screen,
+            NpcDialogueGraph graph, Node node) {
+        return () -> {
+            if (screen == null || node == null) return;
+            screen.settledlands$remember();
+            TrialRadius472.setShown(graph, node, !TrialRadius472.shown(graph, node));
+            requestInspectorRebuild();
+            screen.settledlands$changed();
+        };
+    }
+
+    /** «Форма: Круглый / Квадратный» - the same owner as the visibility toggle. */
+    public static Runnable toggleRingShapeAction(NpcDialogueGraphScreen screen,
+            NpcDialogueGraph graph, Node node) {
+        return () -> {
+            if (screen == null || node == null) return;
+            screen.settledlands$remember();
+            TrialRadius472.setSquare(graph, node, !TrialRadius472.square(graph, node));
+            requestInspectorRebuild();
+            screen.settledlands$changed();
+        };
+    }
+
+    public static Component ringShownText(NpcDialogueGraph graph, Node node) {
+        return Component.translatable(TrialRadius472.shown(graph, node)
+                ? "gui.settledlands.trial.mod.ring_show_on"
+                : "gui.settledlands.trial.mod.ring_show_off");
+    }
+
+    public static Component ringShapeText(NpcDialogueGraph graph, Node node) {
+        return Component.translatable(TrialRadius472.square(graph, node)
+                ? "gui.settledlands.radius_shape_square"
+                : "gui.settledlands.radius_shape_circle");
     }
 
     // ---- Scalar integer & float fields (radius, wave, timing, ominous, protect) --

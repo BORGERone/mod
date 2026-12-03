@@ -432,7 +432,8 @@ public final class RadiusPass354 {
         for (NpcDialogueGraph.Node node : graph.nodes.values()) {
             if (isRadiusNode(node) && visible(node)) return true;
         }
-        return false;
+        // Build 472: the spawner's white activation card can show a ring of its own.
+        return dev.settledlands.trial.TrialRadius472.hasVisibleActivationRing(graph);
     }
 
     // ---- the tick -----------------------------------------------------------
@@ -724,6 +725,10 @@ public final class RadiusPass354 {
             if (!isRadiusNode(node) || !visible(node)) continue;
             ring(level, spot.centerX(), spot.y(), spot.centerZ(), radius(node), now);
         }
+        // Build 472: the spawner's activation card draws its own ring when nothing is wired into it.
+        // With a «В радиусе» wired in, the loop above has already drawn that node's ring.
+        dev.settledlands.trial.TrialRadius472.drawActivationRing(
+                level, spot.centerX(), spot.y(), spot.centerZ(), graph, now);
     }
 
     /**

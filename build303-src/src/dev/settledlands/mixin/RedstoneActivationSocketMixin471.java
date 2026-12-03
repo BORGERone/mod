@@ -19,10 +19,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Build 471: lets a «Редстоун сигнал» output be dropped straight onto the white activation pin of the
  * Trial Spawner card.
  *
- * <p>The pin sits on the card's left edge, half of it outside the card rectangle, so the stock
- * «drop on a card» path can miss it. This reads the stock link drag, and when the cursor is on the
- * first (white) input pin it makes the connection itself. Dropping anywhere else on the hub card
- * still works through {@code TrialControlWiringMixin446}. Zero lambdas.</p>
+ * <p>Build 472: the pin sits on the card's left edge, half of it outside the card rectangle, and the
+ * stock input port of a card is somewhere else entirely, so the stock hit test alone lost the drop.
+ * This reads the stock link drag and ends the wire on the white activation input when the cursor is
+ * on that pin <b>or anywhere on the spawner card</b>. The wire itself is painted to the same white pin
+ * by {@code TrialModuleSocket447Mixin}. Zero lambdas.</p>
  */
 @Mixin(targets = "dev.settledlands.npc.client.NpcDialogueGraphScreen", remap = false)
 public abstract class RedstoneActivationSocketMixin471 {
@@ -47,9 +48,19 @@ public abstract class RedstoneActivationSocketMixin471 {
             Node from = graph.get(fromId);
             if (!RedstoneNode469.isRedstoneNode(from)) return;
 
+            // Build 472: the white pin, or anywhere on the spawner card, ends the wire on the white
+            // activation input. The pin sits half outside the card rectangle and the stock port is
+            // somewhere else entirely, so relying on the stock hit test alone lost the drop.
+            Node hub = null;
             int[] slotHit = TrialModuleCard447.hubSlotAt(graph, canvas, mouseX, mouseY);
-            if (slotHit == null || slotHit[1] != TrialModule447.SLOT_RADIUS) return;
-            Node hub = graph.get(slotHit[0]);
+            if (slotHit != null && slotHit[1] == TrialModule447.SLOT_RADIUS) {
+                hub = graph.get(slotHit[0]);
+            }
+            if (hub == null) {
+                int overId = canvas.hit(graph, mouseX, mouseY);
+                Node over = overId >= 0 ? graph.get(overId) : null;
+                if (TrialGraph446.isTrialNode(over)) hub = over;
+            }
             if (!TrialGraph446.isTrialNode(hub) || hub.id == fromId) return;
 
             screen.settledlands$remember();

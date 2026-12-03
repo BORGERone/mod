@@ -187,6 +187,13 @@ public final class TrialModule447 {
         public int spawnRange = 4;
         public String activationRangeText = "";
         public String spawnRangeText = "";
+        /**
+         * Build 472: the ring of the activation card itself, used when no «В радиусе» is wired in.
+         * Both live in the same action payload as the two ranges, so they save with the stock graph
+         * and need no new NBT tag. A payload without them reads as «ring off, circle».
+         */
+        public boolean showRing = false;
+        public boolean square = false;
     }
 
     public static final class WaveData {
@@ -279,15 +286,54 @@ public final class TrialModule447 {
             d.spawnRange = r.min;
             d.spawnRangeText = r.isRange() ? r.format() : "";
         }
+        if (p.length >= 3) d.showRing = parseBool(p[2], false);
+        if (p.length >= 4) d.square = parseBool(p[3], false);
         return d;
     }
 
+    /**
+     * Writes the two ranges. The ring flags of build 472 are carried over from the node, so a config
+     * sync (which rebuilds the ranges from the spawner) never switches the author's ring off.
+     */
     public static void writeRadius(NpcDialogueGraph.Node node, RadiusData d) {
         if (node == null) return;
         RadiusData v = d == null ? new RadiusData() : d;
+        RadiusData cur = readRadius(node);
+        writeRadiusFull(node, v, cur.showRing, cur.square);
+    }
+
+    private static void writeRadiusFull(NpcDialogueGraph.Node node, RadiusData v,
+            boolean showRing, boolean square) {
         node.action = PREFIX + "radius:"
                 + intTok(v.activationRange, v.activationRangeText, 1, 64) + "|"
-                + intTok(v.spawnRange, v.spawnRangeText, 1, 16);
+                + intTok(v.spawnRange, v.spawnRangeText, 1, 16)
+                + "|" + (showRing ? "1" : "0")
+                + "|" + (square ? "1" : "0");
+    }
+
+    /** Build 472: the «Отображение радиуса» toggle of the activation card. */
+    public static void setRingShown(NpcDialogueGraph.Node node, boolean on) {
+        if (node == null || slotOf(node) != SLOT_RADIUS) return;
+        RadiusData d = readRadius(node);
+        writeRadiusFull(node, d, on, d.square);
+    }
+
+    /** Build 472: the «Круглый / Квадратный» choice of the activation card. */
+    public static void setRingSquare(NpcDialogueGraph.Node node, boolean square) {
+        if (node == null || slotOf(node) != SLOT_RADIUS) return;
+        RadiusData d = readRadius(node);
+        writeRadiusFull(node, d, d.showRing, square);
+    }
+
+    /**
+     * Build 472: the name of the activation card. Unwired it is «Активация»; with a «В радиусе» wired
+     * in it is «Радиус спавна». The card, the hub pin and the inspector all read this one key, so the
+     * node is never nameless again.
+     */
+    public static String radiusTitleKey(NpcDialogueGraph graph, NpcDialogueGraph.Node node) {
+        return isSpawnRadius(graph, node)
+                ? "gui.settledlands.trial.mod.spawn_radius"
+                : "gui.settledlands.trial.mod.activation";
     }
 
     public static WaveData readWave(NpcDialogueGraph.Node node) {

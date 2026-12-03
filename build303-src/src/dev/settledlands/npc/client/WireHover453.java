@@ -3,6 +3,7 @@ package dev.settledlands.npc.client;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
+import dev.settledlands.npc.RedstoneNode469;
 import dev.settledlands.npc.NpcWirePoints321;
 import dev.settledlands.npc.VarDataNode453;
 import dev.settledlands.trial.TrialGraph446;
@@ -196,10 +197,25 @@ public final class WireHover453 {
             if (node.type == NpcDialogueGraph.IF && node.falseNext >= 0) {
                 found = scanStock(canvas, graph, node, 1, node.falseNext, mouseX, mouseY, best, found);
             }
-            if (node.next >= 0 && !(TrialModule447.isModuleNode(node)
-                    && TrialGraph446.isTrialNode(graph.get(node.next)))) {
-                // Module -> Hub is scanned under KIND_TRIAL_MOD below so hover/cut uses colored path
-                found = scanStock(canvas, graph, node, 0, node.next, mouseX, mouseY, best, found);
+            int nextId = moduleTargetId(node);
+            boolean nextToHub = nextId >= 0 && TrialGraph446.isTrialNode(graph.get(nextId));
+            if (nextId >= 0 && !(TrialModule447.isModuleNode(node) && nextToHub)
+                    && !(RedstoneNode469.isRedstoneNode(node) && nextToHub)) {
+                // Module -> Hub is scanned under KIND_TRIAL_MOD below so hover/cut uses colored path.
+                // Build 472: Redstone -> Hub is scanned against the white activation pin below.
+                found = scanStock(canvas, graph, node, 0, nextId, mouseX, mouseY, best, found);
+            }
+            // Build 472: the redstone wire is painted to the white activation pin, so hover and cut
+            // must measure that same path. It stays a stock wire, so the stock cut still removes it.
+            if (RedstoneNode469.isRedstoneNode(node) && nextToHub) {
+                Node hub = graph.get(nextId);
+                double[] route = routeEnds(canvas,
+                        canvas.portScreenX(node, true), canvas.portScreenY(node, true, 0),
+                        TrialCard446.inputPinScreenX(canvas, hub),
+                        TrialCard446.inputPinScreenY(canvas, hub, TrialModule447.SLOT_RADIUS),
+                        NpcWirePoints321.bends(node, 0, hub.id));
+                found = measure(canvas, KIND_STOCK, node, 0, hub.id, 0, 0, 0,
+                        route, mouseX, mouseY, best, found);
             }
             for (int to : node.choices) {
                 found = scanStock(canvas, graph, node, 0, to, mouseX, mouseY, best, found);

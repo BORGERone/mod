@@ -3,6 +3,7 @@ package dev.settledlands.npc.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
+import dev.settledlands.trial.TrialActivation471;
 import dev.settledlands.trial.TrialConfig446;
 import dev.settledlands.trial.TrialGraph446;
 import dev.settledlands.trial.TrialModule447;
@@ -119,21 +120,20 @@ public final class TrialCard446 {
                 NpcDialogueGraph.Node module = TrialModule447.connectedModule(graph, node, s);
                 boolean wired = module != null;
                 if (wired) connected++;
-                // Build 469/471: the white activation node is the FIRST input - no name until a
-                // «В радиусе» is wired into it, and then it is «радиус спавна». A «Редстоун сигнал»
-                // wired into it starts the wave instead.
                 boolean radiusSlot = s == TrialModule447.SLOT_RADIUS;
-                boolean spawnRadius = radiusSlot
-                        && TrialModule447.isSpawnRadius(graph, module);
+                // Build 472: the white input is named too - «Активация», or «Радиус спавна» with a
+                // radius wired in - and a «Редстоун сигнал» wired into it lights the pin.
+                boolean redstoneIn = radiusSlot
+                        && TrialActivation471.hasRedstoneActivation(graph, node);
                 String pinLabel = radiusSlot
-                        ? (spawnRadius ? tr("gui.settledlands.trial.mod.spawn_radius") : "")
+                        ? tr(TrialModule447.radiusTitleKey(graph, module))
                         : tr(TrialModule447.pinKey(s));
                 int pinCol = radiusSlot ? ACTIVATION_WHITE : TrialModule447.color(s);
                 int pinOff = radiusSlot ? ACTIVATION_DIM : TrialModule447.dimColor(s);
                 int col = radiusSlot ? pinCol : (wired ? pinCol : EDGE);
                 graphics.drawString(font, clip(font, pinLabel, 72),
                         8, py - 4, col, false);
-                if (wired) {
+                if (wired || redstoneIn) {
                     DoorCard382.diamond(graphics, INPUT_PIN_X, py, 4, pinCol);
                 } else {
                     DoorCard382.diamond(graphics, INPUT_PIN_X, py, 4, pinOff);

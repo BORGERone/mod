@@ -9,9 +9,11 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcDialogueGraph.Node;
 import dev.settledlands.npc.NpcWirePoints321;
+import dev.settledlands.npc.RedstoneNode469;
 import dev.settledlands.npc.client.NpcDialogueGraphScreen;
 import dev.settledlands.npc.client.NpcGraphCanvas;
 import dev.settledlands.npc.client.NpcWirePointsUi321;
+import dev.settledlands.npc.client.PursuitGraphNode272;
 import dev.settledlands.npc.client.TrialCard446;
 import dev.settledlands.npc.client.TrialModuleCard447;
 import dev.settledlands.npc.client.TrialModuleClient447;
@@ -240,8 +242,10 @@ public abstract class TrialModuleSocket447Mixin {
         NpcDialogueGraph graph = settledlands$tmScreen(this).settledlands$graph();
         if (graph == null || graph.nodes == null) return;
         for (Node n : graph.nodes.values()) {
-            if (TrialModule447.isModuleNode(n) && n.next >= 0
-                    && TrialGraph446.isTrialNode(graph.get(n.next))) {
+            // Build 472: a «Редстоун сигнал» into the hub is drawn by this painter as well, so the
+            // stock renderer must not also draw it to the card's generic left port.
+            boolean toHub = n.next >= 0 && TrialGraph446.isTrialNode(graph.get(n.next));
+            if (toHub && (TrialModule447.isModuleNode(n) || RedstoneNode469.isRedstoneNode(n))) {
                 settledlands$tmHiddenNext447.put(Integer.valueOf(n.id), Integer.valueOf(n.next));
                 n.next = -1;
             }
@@ -330,6 +334,19 @@ public abstract class TrialModuleSocket447Mixin {
             }
         }
 
+        // Build 472: redstone -> the white activation pin, in white, so the wire lands where the
+        // author aimed it instead of on the card's generic input port.
+        for (Node rs : graph.nodes.values()) {
+            if (!RedstoneNode469.isRedstoneNode(rs) || rs.next < 0) continue;
+            Node hub = graph.get(rs.next);
+            if (!TrialGraph446.isTrialNode(hub)) continue;
+            double x1 = canvas.portScreenX(rs, true);
+            double y1 = canvas.portScreenY(rs, true, 0);
+            double x2 = TrialCard446.inputPinScreenX(canvas, hub);
+            double y2 = TrialCard446.inputPinScreenY(canvas, hub, TrialModule447.SLOT_RADIUS);
+            quads += curve(buffer, matrix, x1, y1, x2, y2, PursuitGraphNode272.COL_CABLE_WHITE, false);
+        }
+
         if (settledlands$dragModOut447 >= 0) {
             Node mod = graph.get(settledlands$dragModOut447);
             int slot = TrialModule447.slotOf(mod);
@@ -356,8 +373,8 @@ public abstract class TrialModuleSocket447Mixin {
         if (settledlands$dragModOut447 >= 0 || settledlands$dragHubSlotHub447 >= 0) return true;
         if (graph == null || graph.nodes == null) return false;
         for (Node mod : graph.nodes.values()) {
-            if (TrialModule447.isModuleNode(mod) && mod.next >= 0
-                    && TrialGraph446.isTrialNode(graph.get(mod.next))) {
+            if (mod.next >= 0 && TrialGraph446.isTrialNode(graph.get(mod.next))
+                    && (TrialModule447.isModuleNode(mod) || RedstoneNode469.isRedstoneNode(mod))) {
                 return true;
             }
         }

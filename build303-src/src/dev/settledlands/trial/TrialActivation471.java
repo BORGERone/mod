@@ -31,6 +31,26 @@ public final class TrialActivation471 {
 
     private TrialActivation471() {}
 
+    /**
+     * Build 472: the «Редстоун сигнал» node wired into this spawner's white activation input, or null.
+     * The card, the pin and the wire all read this, so the connection is visible where it belongs.
+     */
+    public static NpcDialogueGraph.Node redstoneIntoHub(NpcDialogueGraph graph,
+            NpcDialogueGraph.Node hub) {
+        if (graph == null || graph.nodes == null || !isHubArrival(hub)) return null;
+        for (NpcDialogueGraph.Node node : graph.nodes.values()) {
+            if (node != null && node.id != hub.id && node.next == hub.id
+                    && RedstoneNode469.isRedstoneNode(node)) {
+                return node;
+            }
+        }
+        return null;
+    }
+
+    public static boolean hasRedstoneActivation(NpcDialogueGraph graph, NpcDialogueGraph.Node hub) {
+        return redstoneIntoHub(graph, hub) != null;
+    }
+
     /** True when the chain has walked into the Trial Spawner hub card. */
     public static boolean isHubArrival(NpcDialogueGraph.Node node) {
         return TrialGraph446.isTrialNode(node);

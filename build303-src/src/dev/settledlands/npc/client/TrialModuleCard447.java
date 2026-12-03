@@ -62,10 +62,9 @@ public final class TrialModuleCard447 {
         NpcDialogueGraph graph = screen.settledlands$graph();
         if (canvas == null || font == null) return;
 
-        // Build 469: the second input carries no name and no colour of its own - it is the white
-        // activation node. A «В радиусе» wired into it names it «радиус спавна».
+        // Build 469/472: the first input is the white activation node. It is always named now -
+        // «Активация», or «Радиус спавна» once a «В радиусе» is wired into it.
         boolean radiusSlot = slot == TrialModule447.SLOT_RADIUS;
-        boolean spawnRadius = radiusSlot && TrialModule447.isSpawnRadius(graph, node);
         int accent = radiusSlot ? ACTIVATION_WHITE : TrialModule447.color(slot);
         int pinDim = radiusSlot ? ACTIVATION_DIM : TrialModule447.dimColor(slot);
         boolean selected = screen.settledlands$isSelected(node.id);
@@ -88,8 +87,10 @@ public final class TrialModuleCard447 {
 
             String idTag = "#" + node.id;
             int idW = font.width(idTag);
+            // Build 472: the card always carries its name - «Активация», or «Радиус спавна» when a
+            // «В радиусе» is wired into it. It used to be blank until a radius arrived.
             String title = radiusSlot
-                    ? (spawnRadius ? tr("gui.settledlands.trial.mod.spawn_radius") : "")
+                    ? tr(TrialModule447.radiusTitleKey(graph, node))
                     : tr(TrialModule447.titleKey(slot));
             graphics.drawString(font, clip(font, title,
                     CARD_W - 16 - idW - 4), 8, 6, accent, false);

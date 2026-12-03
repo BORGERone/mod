@@ -106,7 +106,11 @@ public abstract class TrialModuleInspector447Mixin {
         NpcDialogueGraphScreen screen = (NpcDialogueGraphScreen) (Object) this;
         buildingInspector = true;
         try {
-            label(TrialModule447.titleKey(slot), x, y);
+            // Build 472: the activation card is named like its card and its hub pin - «Активация»,
+            // or «Радиус спавна» once a «В радиусе» is wired into it.
+            label(slot == TrialModule447.SLOT_RADIUS
+                    ? TrialModule447.radiusTitleKey(graph, node)
+                    : TrialModule447.titleKey(slot), x, y);
             y += 14;
 
             label(TrialModuleClient447.linkStatusText(graph, node), x, y);
@@ -183,6 +187,19 @@ public abstract class TrialModuleInspector447Mixin {
         y = settledlands$intRow447(node, "gui.settledlands.trial.cfg.spawn_range",
                 TrialModuleClient447.rangeText(d.spawnRange, d.spawnRangeText),
                 TrialModuleClient447.FIELD_RADIUS_SPAWN, x, y, width);
+
+        // Build 472: «Отображение радиуса» and «Круглый / Квадратный», the two controls the «В радиусе»
+        // node has and this card was missing. With a radius node wired in they edit that node, so
+        // there is still exactly one ring; otherwise they drive the card's own ring.
+        NpcDialogueGraphScreen screen = (NpcDialogueGraphScreen) (Object) this;
+        Button show = button("gui.settledlands.trial.mod.ring_show_off", x, y, width, 18,
+                TrialModuleClient447.toggleRingShownAction(screen, graph, node));
+        if (show != null) show.setMessage(TrialModuleClient447.ringShownText(graph, node));
+        y += 22;
+        Button shape = button("gui.settledlands.radius_shape_circle", x, y, width, 18,
+                TrialModuleClient447.toggleRingShapeAction(screen, graph, node));
+        if (shape != null) shape.setMessage(TrialModuleClient447.ringShapeText(graph, node));
+        y += 22;
         return y;
     }
 
