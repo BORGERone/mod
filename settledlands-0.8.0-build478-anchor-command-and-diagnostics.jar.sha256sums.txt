@@ -1,0 +1,3 @@
+ba8a44be14aa3a183c13c8ff731ef8859c85483e4b9bc4447ffd1c3056d11c9d  settledlands-0.8.0-build478-anchor-command-and-diagnostics.jar
+5bec845333dce3b4ac48be42d9d6d8a12c3f372044ae386c47dfea42af5f0060  SettledLands-Build478-AnchorCommandDiagnostics-Source.zip
+88e85cacd7237012f53b3b11e739839a9db52751f570ea250346e110cbd6e9da  README-Build478-RU.md

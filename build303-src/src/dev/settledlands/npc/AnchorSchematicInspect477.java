@@ -41,6 +41,22 @@ public final class AnchorSchematicInspect477 {
     }
 
     /**
+     * The schematics folder, resolved against the game directory rather than the process working
+     * directory. A launcher may start the JVM anywhere, and on a dedicated server the working directory
+     * is not the game folder - a relative "schematics" then points at nothing and every lookup says
+     * "file not found" for a file that is really there.
+     */
+    public static Path schematicsDir() {
+        try {
+            Path game = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
+            if (game != null) return game.resolve("schematics");
+        } catch (Throwable failure) {
+            // fall through to the working directory
+        }
+        return Paths.get("schematics");
+    }
+
+    /**
      * Finds a schematic by name, the way Create's own loader looks: the uploaded folder of any owner
      * first (that is what the cannon and a creative print read on a server), then the plain folder.
      */
@@ -48,7 +64,8 @@ public final class AnchorSchematicInspect477 {
         if (name == null || name.isEmpty()) return null;
         String file = name.endsWith(".nbt") ? name : name + ".nbt";
         if (file.contains("..") || file.contains("/") || file.contains("\\")) return null;
-        Path uploaded = Paths.get("schematics", "uploaded");
+        Path root = schematicsDir();
+        Path uploaded = root.resolve("uploaded");
         if (Files.isDirectory(uploaded)) {
             try (Stream<Path> owners = Files.list(uploaded)) {
                 List<Path> hits = new ArrayList<Path>();
@@ -62,8 +79,68 @@ public final class AnchorSchematicInspect477 {
                 // fall through to the plain folder
             }
         }
-        Path plain = Paths.get("schematics").resolve(file);
+        Path plain = root.resolve(file);
         return Files.isRegularFile(plain) ? plain : null;
+    }
+
+    /**
+     * The names a player can pass to {@code inspect}, so the file name is never a guess. Both folders
+     * Create reads are walked; a name found under an owner is printed with that owner, because the
+     * cannon uploads into {@code schematics/uploaded/<player>/}.
+     */
+    public static List<String> available() {
+        List<String> out = new ArrayList<String>();
+        Path root = schematicsDir();
+        out.add("якорь: папка схематик - " + root.toAbsolutePath());
+        if (!Files.isDirectory(root)) {
+            out.add("якорь: такой папки нет - сохраните схематику через Schematic & Quill,"
+                    + " она появится сама");
+            return out;
+        }
+        List<String> names = new ArrayList<String>();
+        try (Stream<Path> files = Files.list(root)) {
+            files.forEach(p -> {
+                if (p != null && Files.isRegularFile(p) && p.getFileName().toString().endsWith(".nbt")) {
+                    names.add(p.getFileName().toString());
+                }
+            });
+        } catch (Throwable failure) {
+            // a folder that cannot be listed is reported as empty below
+        }
+        Path uploaded = root.resolve("uploaded");
+        if (Files.isDirectory(uploaded)) {
+            try (Stream<Path> owners = Files.list(uploaded)) {
+                owners.forEach(owner -> {
+                    if (owner == null || !Files.isDirectory(owner)) return;
+                    try (Stream<Path> files = Files.list(owner)) {
+                        files.forEach(p -> {
+                            if (p == null || !Files.isRegularFile(p)) return;
+                            String n = p.getFileName().toString();
+                            if (n.endsWith(".nbt")) {
+                                names.add(n + "  (uploaded/" + owner.getFileName() + ")");
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                        // one unreadable owner does not hide the rest
+                    }
+                });
+            } catch (Throwable ignored) {
+                // as above
+            }
+        }
+        if (names.isEmpty()) {
+            out.add("якорь: .nbt файлов нет - сначала сохраните схематику (Schematic & Quill)");
+            return out;
+        }
+        java.util.Collections.sort(names);
+        out.add("якорь: найдено " + names.size() + " файл(ов) - inspect <имя без .nbt>:");
+        for (int i = 0; i < names.size() && i < MAX_ENTITY_LINES; i++) {
+            out.add("  " + names.get(i));
+        }
+        if (names.size() > MAX_ENTITY_LINES) {
+            out.add("  ... и ещё " + (names.size() - MAX_ENTITY_LINES));
+        }
+        return out;
     }
 
     /** The report for one file, one line per fact. Never throws. */

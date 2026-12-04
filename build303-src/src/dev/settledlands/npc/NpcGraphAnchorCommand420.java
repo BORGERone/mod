@@ -27,6 +27,9 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 @EventBusSubscriber(modid = "settledlands")
 public final class NpcGraphAnchorCommand420 {
 
+    private static final org.slf4j.Logger LOG =
+            org.slf4j.LoggerFactory.getLogger("SettledLands/AnchorCommand420");
+
     /** A command needs the player: the anchor of a console is a place, and a console has none. */
     private NpcGraphAnchorCommand420() {
     }
@@ -41,12 +44,20 @@ public final class NpcGraphAnchorCommand420 {
                             .then(Commands.literal("here").executes(NpcGraphAnchorCommand420::here))
                             .then(Commands.literal("list").executes(NpcGraphAnchorCommand420::list))
                             .then(Commands.literal("sync").executes(NpcGraphAnchorCommand420::sync))
+                            .then(Commands.literal("status").executes(NpcGraphAnchorCommand420::status))
+                            // The bare literal MUST execute on its own. A literal whose only child is a
+                            // required argument is not a usable command: Brigadier answers "unknown or
+                            // incomplete command" for `/settledlands anchor inspect`, which is exactly
+                            // what the author saw. Bare inspect lists the files it can read.
                             .then(Commands.literal("inspect")
+                                    .executes(NpcGraphAnchorCommand420::inspectList)
                                     .then(Commands.argument("file",
                                             com.mojang.brigadier.arguments.StringArgumentType.string())
                                             .executes(NpcGraphAnchorCommand420::inspect))));
             event.getDispatcher().register(root);
         } catch (Throwable failure) {
+            // Never swallow this in silence: without the command there is no way to reach the feature.
+            LOG.error("anchor: the /settledlands anchor command could not be registered", failure);
             BlockTrigger351.fail(failure);
         }
     }
@@ -115,7 +126,39 @@ public final class NpcGraphAnchorCommand420 {
         for (String line : AnchorSchematicInspect477.report(path)) {
             NpcGraphAnchor420.tell(player, line);
         }
+        if (path == null) {
+            for (String line : AnchorSchematicInspect477.available()) {
+                NpcGraphAnchor420.tell(player, line);
+            }
+        }
         return path == null ? 0 : 1;
+    }
+
+    /** Bare {@code inspect}: the files it can actually see, so the name to pass is not a guess. */
+    private static int inspectList(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = player(context);
+        if (player == null) return 0;
+        for (String line : AnchorSchematicInspect477.available()) {
+            NpcGraphAnchor420.tell(player, line);
+        }
+        return 1;
+    }
+
+    /**
+     * Build 478: says what is actually loaded and what actually holds a graph, in one screen.
+     *
+     * <p>Three builds were shipped against a symptom nobody could see the inside of. This answers the
+     * questions that were being guessed at: which jar the game really loaded, whether Create is present
+     * and was told to keep the NBT, how many graphs the world stores hold, and how many of the blocks
+     * around the player carry a graph in their own bag - the bag a schematic exports.</p>
+     */
+    private static int status(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = player(context);
+        if (player == null) return 0;
+        for (String line : AnchorDiagnostics478.report(player)) {
+            NpcGraphAnchor420.tell(player, line);
+        }
+        return 1;
     }
 
     private static ServerPlayer player(CommandContext<CommandSourceStack> context) {
