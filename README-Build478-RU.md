@@ -234,3 +234,56 @@ JAVA_HOME=/tmp/venv/lib/python3.11/site-packages/jdk4py/java-runtime \
 https://drive.google.com/uc?export=download&id=1qRTBQYJ2ZNx2QpDUPCnPsrFG0uB0xUxJ
 https://drive.google.com/uc?export=download&id=1eCr0z3OuLS_X57BoNdj0__p1D8Jkk04Y
 ```
+
+---
+
+## 11. Подтверждено в игре (лог автора, 04.12.2026)
+
+Впервые за четыре билда есть доказательство из игры, а не только из гейта.
+
+**Загружено именно то, что нужно:**
+
+```
+версия мода: 0.8.0-build478-anchor-command-and-diagnostics
+Create: загружен, Trial Tuner: загружен
+Create хранит NBT графов (SafeNbtWriter): ДА
+Create ставит маркер бесплатно (ItemRequirement): ДА
+графов в сторах: trial=18, chest=61
+```
+
+Оба хука Create зарегистрированы на старте:
+
+```
+[SettledLands/AnchorRequirement476]: anchor: Create's schematicannon now places
+    settledlands:guide_trigger for free - a blueprint's anchor is no longer skipped
+[SettledLands/SafeNbt477]: blueprint: Create now keeps the NBT of graph-carrying blocks
+    - a saved or printed spawner/chest keeps its graph
+```
+
+**Цепочка отработала целиком, по времени:**
+
+| Время | Событие |
+|---|---|
+| 04:27:19 | `sync` → «клиенту отправлено 5 маркер(ов) и **15 блок(ов) с графами**» |
+| 04:28:03 | Create: `New Schematic Uploaded: BORGER/nuje.nbt` |
+| 04:28:27 | `anchor: a marker was placed at BlockPos{x=2178, y=293, z=15}` |
+
+Последняя строка — ключевая. `ensureAnchors` ставит маркер **только если стор реально держит графы**
+в этом месте (`graphPlaces` пуст → выход без записи). Координаты **новые**, не исходные
+`3150 248 -36`. Значит графы доехали до вставленной постройки, импортировались в стор, и якорь
+материализовался сам — ровно та цепочка, которую билд и должен был замкнуть.
+
+Скриншоты автора подтверждают содержимое: «Модули: **8/8**», пул наград `trial_key x1 (32%)`,
+`gen dust x1-2 (100%)`, тайминги, защита и самоснос. Это восстановленный граф, а не дефолт.
+
+Исключений из классов мода в логе нет. Ошибок загрузки тега `create:safe_nbt` нет.
+
+### Что осталось непроверенным
+
+* **`ответов писателя: 0`.** Все запуски `status` были **до** печати, поэтому Create ещё не спрашивал
+  писателя — это ожидаемо, а не поломка. Спаунер прошёл по **тегу** `create:safe_nbt` (ветка тега в
+  `prepareBlockEntityData` идёт раньше писателя). Но в теге только спаунер: **сундуки** полагаются на
+  писателя, и этот путь данным логом не подтверждён.
+* **`inspect` не запускался.** Содержимое самого `.nbt` не измерено. Команда
+  `/settledlands anchor inspect nuje` покажет, сколько носителей в файле и сколько из них с графом —
+  это окончательно разделит сторону экспорта и сторону печати для сундуков.
