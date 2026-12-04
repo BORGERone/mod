@@ -55,6 +55,20 @@ public final class GraphRotation479 {
     public static final String TRIAL_GRAPH_TAG = "SettledLandsTrialGraph";
     public static final String CHEST_GRAPH_TAG = "SettledLandsChestGraph";
 
+    /**
+     * Build 481: a «Катсцена» node also needs to know its room's turn, because a scene anchored to the
+     * block has to turn with it. The turn is stamped into the node's own {@code action} field, which a
+     * cutscene node leaves empty and the graph already saves for every node.
+     *
+     * <p>{@code Type} and the cutscene type number are literals for the same reason the two graph tags
+     * above are: this class stays free of {@code NpcDialogueGraph} so the anchor probe can run it with
+     * nothing but stubs. Probe481 pins both against {@code NpcDialogueGraph.CUTSCENE} and the tag names,
+     * so a rename anywhere fails the gate instead of silently missing every cutscene.</p>
+     */
+    public static final String TYPE = "Type";
+    public static final int CUTSCENE_TYPE = 14;
+    public static final String CUTSCENE_TURN_PREFIX = "settledlands:cutscene_turn:";
+
     private static final String[] CREATE_PREFIXES = { "trigger:createblock:", "createblock:" };
     private static final String[] SPAWNER_PREFIXES = { "trigger:spawner:", "spawner:" };
 
@@ -96,7 +110,19 @@ public final class GraphRotation479 {
         int changed = 0;
         for (int i = 0; i < nodes.size(); i++) {
             CompoundTag node = nodes.getCompound(i);
-            if (node == null || !node.contains(ACTION)) continue;
+            if (node == null) continue;
+            // Build 481: a cutscene node has no coordinates to turn - it carries the room's turn instead,
+            // so the scene it names can be anchored to this block and turned with the room at playback.
+            if (node.getInt(TYPE) == CUTSCENE_TYPE) {
+                String was = node.getString(ACTION);
+                String stamped = stampCutsceneTurn(was, turn);
+                if (stamped != null && !stamped.equals(was)) {
+                    node.putString(ACTION, stamped);
+                    changed++;
+                }
+                continue;
+            }
+            if (!node.contains(ACTION)) continue;
             String action = node.getString(ACTION);
             String turned = rotateAction(action, turn);
             if (turned == null || turned.equals(action)) continue;
@@ -179,6 +205,20 @@ public final class GraphRotation479 {
         parts[FIELD_Z] = coords[2];
         // The tail (mode, flags, config JSON) is rejoined untouched.
         return prefix + String.join("|", parts);
+    }
+
+    /**
+     * Build 481: the turn stamp for a cutscene node. Only an empty action or a previous stamp of ours is
+     * written, so a node that somehow carries a real action is left alone. Mirrors
+     * {@code CutsceneRelative481.stampTurn} exactly; Probe481 runs both over the same inputs and requires
+     * the same answers, so the writer and the reader can never disagree.
+     */
+    public static String stampCutsceneTurn(String action, int turn) {
+        String s = action == null ? "" : action.trim();
+        boolean ours = s.toLowerCase(Locale.ROOT).startsWith(CUTSCENE_TURN_PREFIX);
+        if (!s.isEmpty() && !ours) return action;
+        if ((turn & 7) == 0) return ours ? "" : action;
+        return CUTSCENE_TURN_PREFIX + (turn & 7);
     }
 
     /**

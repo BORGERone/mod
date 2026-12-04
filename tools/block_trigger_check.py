@@ -374,7 +374,11 @@ def main(argv):
                for r in logic_refs):
         return fail("BlockTrigger351 has no button step - the «Кнопка» row would build a node the "
                     "walk steps over in silence")
-    if not any(r[1] == "play" and r[0] and r[0].endswith("npc/CutsceneCamera")
+    # Build 481: the walk plays a scene through CutsceneRelative481.playFromBlock, which anchors the
+    # track to this block and then calls the stock CutsceneCamera.play. Either owner is a real play; the
+    # wrapper is checked below to actually reach the stock one, so this cannot be satisfied by a stub.
+    if not any(r[1] in ("play", "playFromBlock") and r[0]
+               and (r[0].endswith("npc/CutsceneCamera") or r[0].endswith("npc/CutsceneRelative481"))
                for r in logic_refs):
         return fail("the walk never plays a scene - the «Катсцена» row would build a node that does "
                     "nothing")

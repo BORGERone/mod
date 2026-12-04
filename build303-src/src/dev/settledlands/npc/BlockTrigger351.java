@@ -687,7 +687,15 @@ public final class BlockTrigger351 {
             return false;
         }
         try {
-            if (!CutsceneCamera.play(player, node.cutsceneName)) return false;
+            // Build 481: the scene may be anchored to this block rather than to the place it was recorded
+            // in. The node carries its room's turn (stamped when the room was placed, see
+            // GraphRotation479), and the scene carries the anchor keyframe and the offset - so playback
+            // needs no lookup beyond these two. A scene with the flag off plays exactly as before.
+            int turn = CutsceneRelative481.turnOf(node.action);
+            if (!CutsceneRelative481.playFromBlock(player, node.cutsceneName,
+                    where.x(), where.y(), where.z(), turn)) {
+                return false;
+            }
             RadiusPass354.afterCutscene(player, graph, node.next, where);
             return true;
         } catch (Throwable failure) {
