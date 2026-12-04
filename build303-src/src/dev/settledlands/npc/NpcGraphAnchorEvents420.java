@@ -46,6 +46,46 @@ public final class NpcGraphAnchorEvents420 {
         }
     }
 
+    /**
+     * Build 479: a client that was just rebuilt is told everything again, without being asked.
+     *
+     * <p>Login, respawn and a dimension change all throw the client's world away and build a new one. The
+     * server's memory of "this player already holds that block's graph" survived, so nothing was sent
+     * again and Create - which saves a schematic from the <b>client</b> world - exported an empty block.
+     * The author's workaround was to type {@code /settledlands anchor sync} before every export. These
+     * three events are that command, run by the game at the only moments it is needed.</p>
+     *
+     * <p>The pass itself is also run at once, so a player who arrives by teleport, respawn or portal has
+     * his anchors and graphs in the same tick rather than up to two seconds later.</p>
+     */
+    @SubscribeEvent
+    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        rebuildClientCopy(event);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        rebuildClientCopy(event);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        rebuildClientCopy(event);
+    }
+
+    private static void rebuildClientCopy(PlayerEvent event) {
+        if (event == null) return;
+        try {
+            if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            // The whole memory goes: it is keyed per player, and a rebuild is rare enough that telling
+            // the other players their unchanged blocks again costs less than tracking who rebuilt.
+            BlueprintBlocks477.forget();
+            NpcGraphAnchor420.ensureForPlayer(player);
+        } catch (Throwable failure) {
+            // A copy that cannot be sent costs an export its graphs, never the game its tick.
+        }
+    }
+
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         if (event == null) return;

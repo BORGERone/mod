@@ -89,6 +89,26 @@ public final class BlueprintBlocks477 {
     private static final AnchorBlueprint476.Seen TOLD = new AnchorBlueprint476.Seen();
     private static final AnchorBlueprint476.Feed RECEIVED = new AnchorBlueprint476.Feed();
 
+    /**
+     * Build 479: how long a client is trusted to still hold what it was told.
+     *
+     * <p><b>Why a memory of "already sent" is not enough.</b> {@link #TOLD} lives on the server and keys on
+     * player + dimension + block. The client's copy lives in a block entity, and a block entity is thrown
+     * away whenever its chunk unloads - walk two hundred blocks away and back, die and respawn, change
+     * dimension, or relog, and the client holds an empty bag while the server still remembers telling it.
+     * Nothing ever told it again, because the content had not changed. That is exactly the state the author
+     * had to repair by hand with {@code /settledlands anchor sync} before every export.</p>
+     *
+     * <p>So the memory now expires. Ten seconds after the last send the same block is sent again, whether
+     * or not it changed. The pass runs every two seconds and only walks the chunks around a player, so this
+     * costs a handful of small packets per player and makes the client's copy self-healing: no command, no
+     * timing the export against a sync.</p>
+     */
+    public static final long RESEND_MS = 10000L;
+
+    /** When each key was last actually sent, so an unchanged block is still re-sent once it goes stale. */
+    private static final java.util.Map<String, Long> SENT_AT = new java.util.HashMap<String, Long>();
+
     private BlueprintBlocks477() {
     }
 
@@ -224,13 +244,21 @@ public final class BlueprintBlocks477 {
             // Remember the content even on a forced send: a forced copy is still the copy this client
             // holds, so the next periodic pass must not send the very same bytes again.
             boolean fresh = TOLD.changed(key, AnchorBlueprint476.fingerprintOf(body));
-            if (!force && !fresh) return false;
+            // Build 479: an unchanged block is still re-sent once the client's copy may have been thrown
+            // away with its chunk. Without this the server remembered telling a client that no longer
+            // existed, and the author had to run anchor sync by hand before every export.
+            long now = System.currentTimeMillis();
+            Long sentAt = SENT_AT.get(key);
+            boolean stale = sentAt == null || now - sentAt.longValue() >= RESEND_MS;
+            if (!force && !fresh && !stale) return false;
             List<String> parts = AnchorBlueprint476.split(body);
             if (parts.isEmpty() || parts.size() > AnchorBlueprint476.MAX_PARTS) return false;
             for (int i = 0; i < parts.size(); i++) {
                 PacketDistributor.sendToPlayer(player, new BlockPart(
                         AnchorBlueprint476.wireSlot(slot, i, parts.size(), parts.get(i))));
             }
+            if (SENT_AT.size() > 8192) SENT_AT.clear();
+            SENT_AT.put(key, Long.valueOf(now));
             return true;
         } catch (Throwable failure) {
             LOG.warn("blueprint: a block's graphs could not be sent: " + failure);
@@ -238,9 +266,16 @@ public final class BlueprintBlocks477 {
         }
     }
 
-    /** Forgets what players were told, so the next pass tells them again. */
+    /**
+     * Forgets what players were told, so the next pass tells them again.
+     *
+     * <p>Build 479: this is now actually called - on login, respawn and dimension change, the three
+     * moments a client's world is rebuilt from nothing. Before this build the method existed and nothing
+     * ever called it.</p>
+     */
     public static void forget() {
         TOLD.clear();
+        SENT_AT.clear();
     }
 
     // ---- client -------------------------------------------------------------

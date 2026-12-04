@@ -127,8 +127,13 @@ public final class NpcGraphAnchorFiles420 {
         final DoorStore368 locks = lockStore(server);
         final String dimension = BlockTriggerStore351.dimensionOf(level);
 
+        // Build 479: the graph's own relative coordinates turn with the room. Until now only the entry's
+        // PLACE was turned, so a Create Block node still built its ladder five blocks north of a carrier
+        // that had moved to the east wall. The turn is applied here, at the world-facing sink, and not in
+        // NpcGraphAnchorCore420: that class is the pure rule and is deliberately free of every other
+        // subsystem (tools/anchor_check.py enforces it), so it must not learn about graphs' contents.
         return NpcGraphAnchorCore420.materialize(entries, turn, anchor,
-                new NpcGraphAnchorCore420.StoreSink() {
+                new TurningSink479(new NpcGraphAnchorCore420.StoreSink() {
                     @Override
                     public boolean block(int x, int y, int z, CompoundTag graph) {
                         if (blocks == null || graph == null || graph.isEmpty()) return false;
@@ -176,7 +181,47 @@ public final class NpcGraphAnchorFiles420 {
                     public boolean trial(int x, int y, int z, CompoundTag graph) {
                         return TrialGraph446.materializeAt(target, x, y, z, graph);
                     }
-                });
+                }, turn));
+    }
+
+    /**
+     * Build 479: turns each graph's relative coordinates on the way into the world, once, for every kind
+     * of entry. A COPY is turned and the anchor's own list is never edited, so the same marker pasted again
+     * at a different turn - or at none - is still correct.
+     */
+    private static final class TurningSink479 implements NpcGraphAnchorCore420.StoreSink {
+        private final NpcGraphAnchorCore420.StoreSink delegate;
+        private final int turn;
+
+        TurningSink479(NpcGraphAnchorCore420.StoreSink delegate, int turn) {
+            this.delegate = delegate;
+            this.turn = turn;
+        }
+
+        @Override
+        public boolean block(int x, int y, int z, CompoundTag graph) {
+            return delegate.block(x, y, z, GraphRotation479.rotatedGraph(graph, turn));
+        }
+
+        @Override
+        public boolean door(int x, int y, int z, CompoundTag graph) {
+            return delegate.door(x, y, z, GraphRotation479.rotatedGraph(graph, turn));
+        }
+
+        @Override
+        public boolean chest(int x, int y, int z, CompoundTag graph) {
+            return delegate.chest(x, y, z, GraphRotation479.rotatedGraph(graph, turn));
+        }
+
+        @Override
+        public boolean trial(int x, int y, int z, CompoundTag graph) {
+            return delegate.trial(x, y, z, GraphRotation479.rotatedGraph(graph, turn));
+        }
+
+        @Override
+        public boolean lock(int x, int y, int z) {
+            return delegate.lock(x, y, z);
+        }
     }
 
     /** The block standing at one offset from a point, as {@code namespace:path} - the fingerprint's eyes. */

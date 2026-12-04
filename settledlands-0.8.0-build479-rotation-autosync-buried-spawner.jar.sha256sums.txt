@@ -1,0 +1,3 @@
+c1f52590a4babc3380aa8d98cc9be7d2bdd601fb393794dc124d366f31dd7014  settledlands-0.8.0-build479-rotation-autosync-buried-spawner.jar
+600b1f8ca209639ba0edadc1e9f67bb3e37e42d971019aea849c3674b433c033  SettledLands-Build479-RotationAutosyncBuriedSpawner-Source.zip
+30fb3ba02cb2bf90268e0499f34c18a6beba488debd93b5105362496c5738c95  README-Build479-RU.md

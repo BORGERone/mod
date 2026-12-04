@@ -4,6 +4,7 @@ import dev.settledlands.chest.ChestGraph396;
 import dev.settledlands.chest.ChestGraph396Store;
 import dev.settledlands.chest.ChestLock397;
 import dev.settledlands.chest.LootPoolManager436;
+import dev.settledlands.npc.GraphRotation479;
 import dev.settledlands.npc.NpcDialogueGraph;
 import dev.settledlands.npc.NpcGraphAnchor420;
 import dev.settledlands.npc.NpcGraphAnchorCore420;
@@ -677,6 +678,11 @@ public final class DungeonTemplate425 {
                     nbt.putInt("y", pos.getY());
                     nbt.putInt("z", pos.getZ());
                 }
+                // Build 479: a graph carried in the block entity's own bag turns with the room too.
+                // This is the second road into a dungeon (the anchor's packed list is the first), and
+                // it is the tag both the chest import below and the periodic embedded-graph sync read -
+                // so turning it here turns the store, the block entity and every later copy at once.
+                GraphRotation479.rotateBeTag(nbt, turns);
                 be.loadWithComponents(nbt, ((Level) level).registryAccess());
                 be.setChanged();
                 if (inDungeon) {

@@ -536,6 +536,32 @@ public final class TrialSpawnerBridge446 {
         plan.remaining = Math.max(0, plan.remaining - Math.max(0, plan.lastPickWeight));
     }
 
+    /**
+     * Build 479: books a mob the tuner could not place itself, exactly as the tuner's own success path
+     * does - {@code spawnedTotal++}, the UUID into {@code activeMobs}, and the block entity marked dirty.
+     *
+     * <p>Without this the wave would never reach its quota (so it would never finish), and the mob would
+     * not be counted as alive (so the concurrent-mob cap would be wrong and {@code stopWave} would not
+     * clear it). The fields are the tuner's own, reached the same way every other field here is.</p>
+     */
+    public static void noteFallbackSpawn(Object be, UUID mobId) {
+        if (be == null || mobId == null) return;
+        ensureProbed();
+        try {
+            if (fSpawnedTotal != null) {
+                fSpawnedTotal.setInt(be, fSpawnedTotal.getInt(be) + 1);
+            }
+            if (fActiveMobs != null && fActiveMobs.get(be) instanceof Set<?> set) {
+                @SuppressWarnings("unchecked")
+                Set<Object> live = (Set<Object>) set;
+                live.add(mobId);
+            }
+            if (be instanceof BlockEntity blockEntity) blockEntity.setChanged();
+        } catch (Throwable failure) {
+            warn("noteFallbackSpawn failed: " + failure);
+        }
+    }
+
     private static Object newTunerSpawnEntry(String entityId, int weight) {
         try {
             Constructor<?> ctor = mTunerSpawnEntryCtor;

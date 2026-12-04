@@ -311,6 +311,37 @@ KNOWN_NEW = {
         "invokevirtual"},                 # public class LecternBlockEntity
     "net/minecraft/world/phys/HitResult.getLocation()Lnet/minecraft/world/phys/Vec3;": {
         "invokevirtual"},                 # public abstract class HitResult
+    # Build 479: a walled-in trial spawner never spawned a mob. The reason is in the tuner's own bytecode,
+    # not in a guess: trialtuner-0.1.0-fixed-v8.1.jar (vendored at tools/vendor/), class
+    # dev/arena/trialtuner/content/TrialSpawnerBlockEntity, method spawnOne(ServerLevel)Z, tries 12 random
+    # cells with y = worldPosition.getY() + rnd.nextInt(3) - 1 and gives up when all 12 collide. The fix
+    # places the tuner's own picked mob above the spawner, and it asks the game the same question the tuner
+    # asks, with the same call. Both targets below are read straight out of that method's constant pool and
+    # instruction stream, so the owner, the descriptor AND the kind are the tuner's own:
+    #
+    #   277: aload_1
+    #        aload 6
+    #        invokevirtual # net/minecraft/server/level/ServerLevel.noCollision(Lnet/minecraft/world/entity/Entity;)Z
+    #   284: aload 6
+    #        invokevirtual # net/minecraft/world/entity/Mob.setPersistenceRequired()V
+    #
+    # ServerLevel and Mob are both classes (not interfaces) and both methods are plain public instance
+    # methods, which is exactly why the tuner's own emitter wrote invokevirtual for them.
+    "net/minecraft/server/level/ServerLevel.noCollision(Lnet/minecraft/world/entity/Entity;)Z": {
+        "invokevirtual"},                 # public class ServerLevel, public boolean noCollision(Entity)
+    "net/minecraft/world/entity/Mob.setPersistenceRequired()V": {
+        "invokevirtual"},                 # public abstract class Mob, public void setPersistenceRequired()
+    # Build 479: login, respawn and dimension change all rebuild the client's world, so the server must
+    # tell it its block graphs again. The three handlers share one helper typed on the COMMON base event,
+    # so getEntity() is called on PlayerEvent itself rather than on one of its subclasses. PlayerEvent
+    # declares `public Player getEntity()` (NeoForge 1.21.1,
+    # src/main/java/net/neoforged/neoforge/event/entity/player/PlayerEvent.java) on a public class, and the
+    # base jar already calls that very method with invokevirtual on PlayerLoggedInEvent, PlayerRespawnEvent,
+    # PlayerChangedDimensionEvent, PlayerLoggedOutEvent and Clone - none of which declares it, so every one
+    # of those calls already resolves to PlayerEvent.getEntity() in the running game. Only the owner
+    # differs, and it is the declaring type.
+    "net/neoforged/neoforge/event/entity/player/PlayerEvent.getEntity()Lnet/minecraft/world/entity/player/Player;": {
+        "invokevirtual"},
 }
 
 

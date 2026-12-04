@@ -869,6 +869,36 @@ def external_class_refs(classes):
 #   reading the wrapping constructor, and the client died with NoSuchMethodError on the first frame. A new
 #   external member is confirmed only when the evidence shows the exact shape, not the name.
 CONFIRMED_EXTERNAL = {
+    # Build 479, "a walled-in spawner still spawns". The reason a buried spawner never produced a mob is
+    # in the tuner's own bytecode, and so is the proof of these two calls. Vendored jar:
+    #   tools/vendor/trialtuner-0.1.0-fixed-v8.1.jar
+    #   dev/arena/trialtuner/content/TrialSpawnerBlockEntity.spawnOne(Lnet/minecraft/server/level/ServerLevel;)Z
+    # reads, in its own instruction stream:
+    #   277: aload_1 / aload 6
+    #        invokevirtual # net/minecraft/server/level/ServerLevel.noCollision(Lnet/minecraft/world/entity/Entity;)Z
+    #   284: aload 6
+    #        invokevirtual # net/minecraft/world/entity/Mob.setPersistenceRequired()V
+    # That method tries 12 random cells at y = worldY + rnd.nextInt(3) - 1 and returns false when all 12
+    # collide - which is every attempt a spawner built into a wall ever gets. The fix asks the game the
+    # same question with the same call, on the same owners, so these are not stubs' guesses: they are the
+    # running tuner's own calls, read out of the jar that is loaded in the author's game right now.
+    ("net/minecraft/server/level/ServerLevel", "noCollision",
+     "(Lnet/minecraft/world/entity/Entity;)Z"):
+        "Build 479 buried spawner: does the mob's own hitbox fit - the tuner's own call, spawnOne:277",
+    ("net/minecraft/world/entity/Mob", "setPersistenceRequired", "()V"):
+        "Build 479 buried spawner: keep the placed mob from despawning - the tuner's own call, spawnOne:284",
+    # Build 479, "nothing to type". Login, respawn and dimension change each rebuild the client's world,
+    # and with it every block entity the server had told that client about. The three handlers share one
+    # helper typed on the common base event, so getEntity() is called on PlayerEvent itself. NeoForge
+    # 1.21.1, src/main/java/net/neoforged/neoforge/event/entity/player/PlayerEvent.java, declares
+    # `public Player getEntity()` on `public class PlayerEvent extends Event`. The base jar already calls
+    # that exact method with invokevirtual on PlayerLoggedInEvent, PlayerRespawnEvent,
+    # PlayerChangedDimensionEvent, PlayerLoggedOutEvent and Clone - none of which declares it, so every
+    # one of those calls already resolves to PlayerEvent.getEntity() in the running game. Only the owner
+    # differs, and it is the declaring type.
+    ("net/neoforged/neoforge/event/entity/player/PlayerEvent", "getEntity",
+     "()Lnet/minecraft/world/entity/player/Player;"):
+        "Build 479 autosync: the player of a login/respawn/dimension-change event, on the declaring type",
     # Build 477, "blueprint blocks keep their graphs". The client half writes the graph into the block
     # entity's own persistent-data bag, so it has to find that block entity on the CLIENT's world.
     # Confirmed against the 1.21 Minecraft sources (mojmap names), not a stub:

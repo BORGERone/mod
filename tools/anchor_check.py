@@ -61,6 +61,11 @@ CORE_INNER = (
     "dev/settledlands/npc/NpcGraphAnchorCore420$BlockLookup.class",
     "dev/settledlands/npc/NpcGraphAnchorCore420$Placement.class",
 )
+# Build 479: the anchor core now turns a graph's relative coordinates as it materialises the list, so
+# GraphRotation479 travels with it. That class is deliberately dependency-free - the two bag keys are
+# literals, pinned to TrialGraph446/ChestGraph396's constants by Probe479 - so nothing else has to come
+# along, and the core stays runnable on its own. Optional: an older jar simply does not have it.
+CORE_DEPS = ("dev/settledlands/npc/GraphRotation479.class",)
 FILES = "dev/settledlands/npc/NpcGraphAnchorFiles420.class"
 WORLD = "dev/settledlands/npc/NpcGraphAnchor420.class"
 EVENTS = "dev/settledlands/npc/NpcGraphAnchorEvents420.class"
@@ -140,6 +145,31 @@ public class CompoundTag implements Tag {
     public void putFloat(String key, float value) { values.put(key, value); }
     public void putDouble(String key, double value) { values.put(key, value); }
     public Tag put(String key, Tag value) { values.put(key, value); return value; }
+    // Build 479: the anchor core turns a graph on a COPY, so the marker's own list survives for the next
+    // paste at a different turn. A deep copy, exactly like the real tag and the stubs477 mirror - a shallow
+    // one would let the turn leak back into the anchor and quietly corrupt every later paste.
+    public CompoundTag copy() {
+        CompoundTag clone = new CompoundTag();
+        for (Map.Entry<String, Object> e : values.entrySet()) {
+            clone.values.put(e.getKey(), copyVal(e.getValue()));
+        }
+        return clone;
+    }
+    private static Object copyVal(Object v) {
+        if (v instanceof CompoundTag ct) return ct.copy();
+        if (v instanceof ListTag lt) {
+            ListTag nl = new ListTag();
+            for (int i = 0; i < lt.size(); i++) {
+                CompoundTag item = lt.get(i);
+                nl.add(item == null ? null : item.copy());
+            }
+            return nl;
+        }
+        if (v instanceof int[] a) return a.clone();
+        if (v instanceof byte[] a) return a.clone();
+        if (v instanceof long[] a) return a.clone();
+        return v;
+    }
     @Override public String toString() { return values.toString(); }
 }
 """,
@@ -403,6 +433,10 @@ def run_probe(jar_path, problems, blobs):
             if inner in blobs:
                 (core_out / inner).parent.mkdir(parents=True, exist_ok=True)
                 (core_out / inner).write_bytes(blobs[inner])
+        for dep in CORE_DEPS:
+            if dep in blobs:
+                (core_out / dep).parent.mkdir(parents=True, exist_ok=True)
+                (core_out / dep).write_bytes(blobs[dep])
         for inner in CORE_INNER:
             if inner not in blobs:
                 problems.append("the probe cannot run: %s is not in the jar" % inner)
