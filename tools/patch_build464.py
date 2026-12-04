@@ -71,6 +71,10 @@ STUB_LAYERS = [
     ROOT / "build303-src" / "stubs461-src",
 ]
 
+# Data files a later build ships inside the jar: {path inside the jar: path on disk}. Empty for build
+# 464 itself, so nothing changes for the builds that inherit this pipeline without adding any.
+DATA_FILES = {}
+
 SOURCE_FILES = [
     # Common & runtime
     "dev/settledlands/npc/VarDataNode453.java",
@@ -614,6 +618,19 @@ def main(argv):
 
     blobs["settledlands.mixins.json"] = patch_mixins_json(blobs["settledlands.mixins.json"])
     print("  updated : settledlands.mixins.json")
+
+    # A build may ship datapack files of its own (build 477 adds Create's safe_nbt block tag). They are
+    # written after the classes so a stale copy in the base jar is replaced, not duplicated.
+    for jar_path, disk_path in sorted(DATA_FILES.items()):
+        src = pathlib.Path(disk_path)
+        if not src.is_file():
+            raise SystemExit("missing data file: %s" % src)
+        raw = src.read_bytes()
+        if jar_path in order:
+            order.remove(jar_path)
+        order.append(jar_path)
+        blobs[jar_path] = raw
+        print("  data    : %s (%d bytes)" % (jar_path, len(raw)))
 
     for lp, entries in (
         ("assets/settledlands/lang/ru_ru.json", LANG_SET_RU),

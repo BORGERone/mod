@@ -113,6 +113,21 @@ def jar_calls(path):
 # game resolves through a class the base jar reaches by its *declaring* type, so the kind is the only thing
 # that differs; both are listed rather than guessed at.
 KNOWN_NEW = {
+    # Build 477: the graph must also reach the CLIENT's block entity, because Create writes a schematic
+    # from Minecraft.getInstance().level and NeoForge never syncs a block entity's persistent-data bag
+    # (BlockEntity.getUpdateTag() answers an empty tag; the bag is only written by saveAdditional).
+    # The client apply therefore looks the block up on a Level-typed reference.
+    #
+    # MC 1.21.1 net/minecraft/world/level/Level.java:
+    #   :79   public abstract class Level implements LevelAccessor, AutoCloseable
+    #   :704  public BlockEntity getBlockEntity(BlockPos pos)
+    # A plain public instance method on a CLASS, so invokevirtual. The base jar calls the same method
+    # with the same descriptor on ServerLevel (a subclass that only inherits it) - see
+    # net/minecraft/world/level/ServerLevel.getBlockEntity, invokevirtual - so only the owner differs.
+    # The call is deliberately made on Level, the declaring type, because the client's world is a
+    # ClientLevel and not a ServerLevel.
+    "net/minecraft/world/level/Level.getBlockEntity(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;": {
+        "invokevirtual"},
     # Build 476: a Create schematic is saved by the CLIENT, and NeoForge never syncs an entity's
     # persistent-data bag, so the marker in the exported .nbt was empty. The server now tells the
     # client what the marker carries. Four targets the base jar never called by these owners:

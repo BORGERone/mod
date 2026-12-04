@@ -869,6 +869,17 @@ def external_class_refs(classes):
 #   reading the wrapping constructor, and the client died with NoSuchMethodError on the first frame. A new
 #   external member is confirmed only when the evidence shows the exact shape, not the name.
 CONFIRMED_EXTERNAL = {
+    # Build 477, "blueprint blocks keep their graphs". The client half writes the graph into the block
+    # entity's own persistent-data bag, so it has to find that block entity on the CLIENT's world.
+    # Confirmed against the 1.21 Minecraft sources (mojmap names), not a stub:
+    #   net/minecraft/world/level/Level.java:79   public abstract class Level implements LevelAccessor
+    #   net/minecraft/world/level/Level.java:704  public BlockEntity getBlockEntity(BlockPos pos)
+    # A plain public instance method on a class, so invokevirtual. The base jar already calls the same
+    # name and descriptor on ServerLevel, which only inherits it; the owner here is the declaring type,
+    # because the client's world is a ClientLevel and never a ServerLevel.
+    ("net/minecraft/world/level/Level", "getBlockEntity",
+     "(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;"):
+        "Build 477 blueprint: find the client's block entity to write the graph into its NeoForgeData",
     # Build 476, "a Create schematic carries the anchor". Two calls the base jar never made, both
     # confirmed against the NeoForge 1.21.1 sources rather than a stub:
     #   src/main/java/net/neoforged/neoforge/network/PacketDistributor.java:89

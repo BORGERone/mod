@@ -1,0 +1,3 @@
+4418e7c911a9af313f9a1252f51582ade8ba190bc6fa35b408b65b909a054e42  settledlands-0.8.0-build477-blueprint-blocks-keep-their-graphs.jar
+a88642bcaf70625eb381f4c2c9e174376a54e48ff4ad75a6229e41c3277a2e5c  SettledLands-Build477-BlueprintBlocks-Source.zip
+9729a6132e8229e48332a4d94d02b772ff7112829483650ea1bee1e2fa1587eb  README-Build477-RU.md

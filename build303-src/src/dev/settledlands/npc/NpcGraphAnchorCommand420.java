@@ -40,7 +40,11 @@ public final class NpcGraphAnchorCommand420 {
                             .then(Commands.literal("seal").executes(NpcGraphAnchorCommand420::seal))
                             .then(Commands.literal("here").executes(NpcGraphAnchorCommand420::here))
                             .then(Commands.literal("list").executes(NpcGraphAnchorCommand420::list))
-                            .then(Commands.literal("sync").executes(NpcGraphAnchorCommand420::sync)));
+                            .then(Commands.literal("sync").executes(NpcGraphAnchorCommand420::sync))
+                            .then(Commands.literal("inspect")
+                                    .then(Commands.argument("file",
+                                            com.mojang.brigadier.arguments.StringArgumentType.string())
+                                            .executes(NpcGraphAnchorCommand420::inspect))));
             event.getDispatcher().register(root);
         } catch (Throwable failure) {
             BlockTrigger351.fail(failure);
@@ -88,11 +92,30 @@ public final class NpcGraphAnchorCommand420 {
         ServerPlayer player = player(context);
         if (player == null) return 0;
         int sent = NpcGraphAnchor420.syncBlueprints(player);
-        NpcGraphAnchor420.tell(player, sent > 0
-                ? "якорь: " + sent + " маркер(ов) отправлено клиенту - схематика, сохранённая сейчас,"
-                        + " увезёт их графы (Create печатает маркер бесплатно)"
-                : "якорь: рядом нет маркеров с графами - сначала /settledlands anchor seal");
-        return sent > 0 ? 1 : 0;
+        int blocks = BlueprintBlocks477.syncNear(player, true);
+        NpcGraphAnchor420.tell(player, "якорь: клиенту отправлено " + sent + " маркер(ов) и " + blocks
+                + " блок(ов) с графами - сохраняйте схематику сейчас");
+        if (sent == 0 && blocks == 0) {
+            NpcGraphAnchor420.tell(player, "якорь: рядом нет графов - сначала /settledlands anchor seal");
+        }
+        return sent > 0 || blocks > 0 ? 1 : 0;
+    }
+
+    /**
+     * Build 477: says what a saved {@code .nbt} really carries - the number of graph-carrying blocks,
+     * how many of them hold a graph, and whether the marker among the entities is empty. This is the
+     * difference between "the export lost it" and "the print dropped it", which until now could only
+     * be guessed at.
+     */
+    private static int inspect(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = player(context);
+        if (player == null) return 0;
+        String name = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "file");
+        java.nio.file.Path path = AnchorSchematicInspect477.find(name);
+        for (String line : AnchorSchematicInspect477.report(path)) {
+            NpcGraphAnchor420.tell(player, line);
+        }
+        return path == null ? 0 : 1;
     }
 
     private static ServerPlayer player(CommandContext<CommandSourceStack> context) {

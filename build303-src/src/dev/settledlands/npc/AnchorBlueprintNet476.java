@@ -72,6 +72,9 @@ public final class AnchorBlueprintNet476 {
         // Both sides, once, while the mods are loading: Create's requirement registries are plain
         // static maps and exist by now, and the cannon asks for a requirement long after this.
         CreateAnchorRequirement476.ensureRegistered();
+        // Build 477: and tell Create to KEEP the NBT of the blocks that carry a graph. Without this a
+        // printed spawner arrives with no data at all, whatever the anchor carried.
+        dev.settledlands.dungeon.CreateSafeNbt477.ensureRegistered();
     }
 
     // ---- server -> client ---------------------------------------------------

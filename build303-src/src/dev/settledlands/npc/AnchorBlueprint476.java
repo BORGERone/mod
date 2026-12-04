@@ -98,6 +98,11 @@ public final class AnchorBlueprint476 {
         return entityId + "|" + index + "|" + total + "|" + (part == null ? "" : part);
     }
 
+    /** {@code x,y,z|index|total|base64} - the same joining rule, for a place instead of an entity. */
+    public static String wireSlot(String slot, int index, int total, String part) {
+        return slot + "|" + index + "|" + total + "|" + (part == null ? "" : part);
+    }
+
     /** One received part, or null when the line is not one. */
     public static Part parse(String line) {
         if (line == null || line.isEmpty()) return null;
@@ -135,52 +140,127 @@ public final class AnchorBlueprint476 {
     }
 
     /**
-     * Puts the parts of a marker back together. Parts may arrive in any order and twice; a marker that
+     * Build 477: one part of one <b>place</b>. A block is named by three coordinates, not by a network
+     * id, so its slot travels as the text {@code x,y,z} and the same joining rule serves both roads.
+     */
+    public static final class SlotPart {
+        public final String slot;
+        public final int index;
+        public final int total;
+        public final String body;
+
+        SlotPart(String slot, int index, int total, String body) {
+            this.slot = slot;
+            this.index = index;
+            this.total = total;
+            this.body = body;
+        }
+    }
+
+    /** {@code x,y,z|index|total|base64} - the block road's line, or null when it is not one. */
+    public static SlotPart parseSlot(String line) {
+        if (line == null || line.isEmpty()) return null;
+        int a = line.indexOf('|');
+        int b = a < 0 ? -1 : line.indexOf('|', a + 1);
+        int c = b < 0 ? -1 : line.indexOf('|', b + 1);
+        if (a <= 0 || b <= a || c <= b) return null;
+        String slot = line.substring(0, a);
+        if (!isSlot(slot)) return null;
+        try {
+            int index = Integer.parseInt(line.substring(a + 1, b));
+            int total = Integer.parseInt(line.substring(b + 1, c));
+            String body = line.substring(c + 1);
+            if (total < 1 || total > MAX_PARTS) return null;
+            if (index < 0 || index >= total) return null;
+            if (body.length() > MAX_PART_CHARS) return null;
+            return new SlotPart(slot, index, total, body);
+        } catch (Throwable failure) {
+            return null;
+        }
+    }
+
+    /** True for exactly three comma-separated integers - a block's coordinates. */
+    public static boolean isSlot(String slot) {
+        return coordinatesOf(slot) != null;
+    }
+
+    /** The three coordinates of a slot, or null. */
+    public static int[] coordinatesOf(String slot) {
+        if (slot == null || slot.isEmpty() || slot.length() > 64) return null;
+        String[] bits = slot.split(",");
+        if (bits.length != 3) return null;
+        try {
+            return new int[] {Integer.parseInt(bits[0].trim()), Integer.parseInt(bits[1].trim()),
+                    Integer.parseInt(bits[2].trim())};
+        } catch (Throwable failure) {
+            return null;
+        }
+    }
+
+    /**
+     * Puts the parts of one thing back together. Parts may arrive in any order and twice; a thing that
      * never finishes costs one buffer, and the oldest buffer is dropped when more than
-     * {@link #MAX_OPEN} markers are half-received.
+     * {@link #MAX_OPEN} are half-received.
      */
     public static final class Feed {
-        private final Map<Integer, String[]> open = new HashMap<Integer, String[]>();
-        private final Map<Integer, Integer> got = new HashMap<Integer, Integer>();
-        private final List<Integer> order = new ArrayList<Integer>();
+        private final Map<String, String[]> open = new HashMap<String, String[]>();
+        private final Map<String, Integer> got = new HashMap<String, Integer>();
+        private final List<String> order = new ArrayList<String>();
 
         /** The whole body once the last part is in, otherwise null. */
         public String accept(Part part) {
             if (part == null) return null;
-            String[] slots = open.get(Integer.valueOf(part.entityId));
-            if (slots == null || slots.length != part.total) {
+            return accept(String.valueOf(part.entityId), part.index, part.total, part.body);
+        }
+
+        /** The same, for a place. */
+        public String accept(SlotPart part) {
+            if (part == null) return null;
+            return accept(part.slot, part.index, part.total, part.body);
+        }
+
+        public String accept(String key, int index, int total, String body) {
+            if (key == null || key.isEmpty() || body == null) return null;
+            if (total < 1 || total > MAX_PARTS || index < 0 || index >= total) return null;
+            if (body.length() > MAX_PART_CHARS) return null;
+            String[] slots = open.get(key);
+            if (slots == null || slots.length != total) {
                 if (slots == null && open.size() >= MAX_OPEN) {
-                    Integer oldest = order.isEmpty() ? null : order.remove(0);
+                    String oldest = order.isEmpty() ? null : order.remove(0);
                     if (oldest != null) {
                         open.remove(oldest);
                         got.remove(oldest);
                     }
                 }
-                slots = new String[part.total];
-                open.put(Integer.valueOf(part.entityId), slots);
-                got.put(Integer.valueOf(part.entityId), Integer.valueOf(0));
-                order.remove(Integer.valueOf(part.entityId));
-                order.add(Integer.valueOf(part.entityId));
+                slots = new String[total];
+                open.put(key, slots);
+                got.put(key, Integer.valueOf(0));
+                order.remove(key);
+                order.add(key);
             }
-            if (slots[part.index] == null) {
-                slots[part.index] = part.body;
-                got.put(Integer.valueOf(part.entityId),
-                        Integer.valueOf(got.get(Integer.valueOf(part.entityId)).intValue() + 1));
+            if (slots[index] == null) {
+                slots[index] = body;
+                got.put(key, Integer.valueOf(got.get(key).intValue() + 1));
             }
-            if (got.get(Integer.valueOf(part.entityId)).intValue() < part.total) return null;
+            if (got.get(key).intValue() < total) return null;
             StringBuilder whole = new StringBuilder();
             for (String slot : slots) {
                 if (slot == null) return null;
                 whole.append(slot);
             }
-            forget(part.entityId);
+            forget(key);
             return whole.toString();
         }
 
         public void forget(int entityId) {
-            open.remove(Integer.valueOf(entityId));
-            got.remove(Integer.valueOf(entityId));
-            order.remove(Integer.valueOf(entityId));
+            forget(String.valueOf(entityId));
+        }
+
+        public void forget(String key) {
+            if (key == null) return;
+            open.remove(key);
+            got.remove(key);
+            order.remove(key);
         }
 
         public int openCount() {

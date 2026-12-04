@@ -168,6 +168,16 @@ public final class NpcGraphAnchor420 {
             }
         }
         work += ensureAnchors(level, players, markers);
+        // Build 477: a client that can see a graph-carrying block must hold the same graph, or the
+        // schematic it saves carries an empty block. Guarded by content, so an unchanged build is free.
+        for (ServerPlayer player : players) {
+            if (player == null || player.level() != level) continue;
+            try {
+                BlueprintBlocks477.syncNear(player, false);
+            } catch (Throwable failure) {
+                warn("anchor: block blueprint copy skipped: " + failure);
+            }
+        }
         return work;
     }
 
@@ -488,6 +498,9 @@ public final class NpcGraphAnchor420 {
             for (Entity marker : markers) {
                 if (AnchorBlueprintNet476.syncToPlayer(player, marker) > 0) sent++;
             }
+            // Build 477: the blocks themselves must hold their graphs on this client too - Create's
+            // exporter reads the block entity, and NeoForge never syncs its persistent-data bag either.
+            BlueprintBlocks477.syncNear(player, true);
             return sent;
         } catch (Throwable failure) {
             warn("anchor: blueprint copy skipped: " + failure);
