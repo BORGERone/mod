@@ -840,6 +840,93 @@ public final class LootPool436 {
     }
 
     /**
+     * Build 480: why a roll cannot exceed a given number of positions.
+     *
+     * <p>The author raised «Шт» and still saw exactly 3 positions, in «Тест броска» and in the chest, and
+     * reasonably asked whether the test is broken. The engine honours «Шт» - but «Шт» is only one of four
+     * ceilings, and the editor never said which one was binding. {@link #rollDrops} takes <b>distinct</b>
+     * rows: it shuffles the eligible rows and walks them once, so a row can never appear twice. A pool of
+     * 3 rows therefore yields at most 3 positions no matter how high «Шт» goes. That is the common case,
+     * and it looked exactly like a bug because nothing on screen mentioned it.</p>
+     *
+     * <p>This reports every ceiling so the editor can name the binding one. Ranges are read at their most
+     * permissive end, so the number is an upper bound - "at most", never a promise.</p>
+     */
+    public static final class RollLimits480 {
+        /** «Шт» as the engine reads it, at the top of its range. */
+        public final int rollsCap;
+        /** True when «Шт» is empty or unparseable, so the engine falls back to 3. */
+        public final boolean rollsDefaulted;
+        /** Rows in the file that are usable at all (finite positive chance and weight). */
+        public final int usableRows;
+        /** Usable rows that also pass «Редк.<=» and «Вес ящ.» at their most permissive. */
+        public final int eligibleRows;
+        /** The most positions this node can ever produce: min(rollsCap, eligibleRows). */
+        public final int hardMax;
+        /** Which ceiling binds: {@code "rolls"}, {@code "pool"}, {@code "filters"} or {@code ""}. */
+        public final String bottleneck;
+
+        RollLimits480(int rollsCap, boolean rollsDefaulted, int usableRows, int eligibleRows,
+                int hardMax, String bottleneck) {
+            this.rollsCap = rollsCap;
+            this.rollsDefaulted = rollsDefaulted;
+            this.usableRows = usableRows;
+            this.eligibleRows = eligibleRows;
+            this.hardMax = hardMax;
+            this.bottleneck = bottleneck;
+        }
+    }
+
+    /** Build 480: see {@link RollLimits480}. Never null; an empty pool reports zeroes. */
+    public static RollLimits480 describeLimits(List<PoolEntry> entries, Parsed spec) {
+        String rawRolls = spec == null ? "" : spec.rawRolls;
+        Range rollsRange = parseRange(rawRolls, MAX_ROLLS_LIMIT);
+        Range rarityRange = parseRange(spec == null ? "" : spec.rawRarity, MAX_CAP_LIMIT);
+        Range weightRange = parseRange(spec == null ? "" : spec.rawWeight, MAX_CAP_LIMIT);
+
+        boolean defaulted;
+        int rollsCap;
+        if (!rollsRange.unbounded) {
+            rollsCap = rollsRange.max;
+            defaulted = false;
+        } else if (!weightRange.unbounded) {
+            // Same branch order as rollDrops: a weight budget lifts the implicit cap of 3.
+            rollsCap = MAX_ROLLS_LIMIT;
+            defaulted = false;
+        } else {
+            rollsCap = 3;
+            defaulted = true;
+        }
+
+        double maxRarity = rarityRange.unbounded ? Double.POSITIVE_INFINITY : (double) rarityRange.max;
+        double maxWeight = weightRange.unbounded ? Double.POSITIVE_INFINITY : (double) weightRange.max;
+
+        int usable = 0;
+        int eligible = 0;
+        if (entries != null) {
+            for (PoolEntry e : entries) {
+                if (e == null || !Double.isFinite(e.rarity) || e.rarity <= 0.0D) continue;
+                if (!Double.isFinite(e.weight) || e.weight <= 0.0D) continue;
+                usable++;
+                if (e.rarity <= maxRarity + 1e-6D && e.weight <= maxWeight + 1e-6D) eligible++;
+            }
+        }
+
+        int hardMax = Math.max(0, Math.min(rollsCap, eligible));
+        String bottleneck;
+        if (eligible <= 0) {
+            bottleneck = usable > 0 ? "filters" : "pool";
+        } else if (eligible < rollsCap) {
+            bottleneck = "pool";
+        } else if (rollsCap <= eligible) {
+            bottleneck = "rolls";
+        } else {
+            bottleneck = "";
+        }
+        return new RollLimits480(rollsCap, defaulted, usable, eligible, hardMax, bottleneck);
+    }
+
+    /**
      * Build 445: computes each entry's effective drop percentage {@code [0..100]} per container
      * from its direct {@code 0..100%} rarity chance, accounting for node {@code Редк.<=},
      * {@code Вес ящ.}, and {@code Шт} limits.

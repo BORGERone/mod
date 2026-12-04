@@ -43,10 +43,22 @@ public final class LootPoolEditorScreen440 extends Screen {
     private final NpcDialogueGraph.Node sourceNode;
     private final String requestedPool;
 
+    /**
+     * Build 480: the node's action as the editor opened it. «Шт», «Редк.<=» and «Вес ящ.» are fields of
+     * this string, not of the pool's .txt file, so saving the file alone never persisted them. Comparing
+     * against this tells us whether the graph has to be saved as well.
+     */
+    private final String nodeActionAtOpen;
+    private String nodeActionSaved;
+
     private final List<RowData> rowsData = new ArrayList<>();
     private final List<RowSlot> slots = new ArrayList<>();
     private final List<PreviewDrop> previewDrops = new ArrayList<>();
     private final Random previewRandom = new Random();
+    /** Build 480: «Тест: 3/10» - what the roll produced against the most it could ever produce. */
+    private String testCountText = "";
+    /** Build 480: which ceiling bound the roll, in words, shown after the previewed items. */
+    private String testCapNote = "";
 
     private EditBox fileNameBox;
     private EditBox nodeRarBox;
@@ -209,6 +221,7 @@ public final class LootPoolEditorScreen440 extends Screen {
         this.parentScreen = parentScreen;
         this.sourceNode = sourceNode;
         this.requestedPool = LootPool436.sanitizeFileName(requestedPool);
+        this.nodeActionAtOpen = sourceNode == null ? "" : (sourceNode.action == null ? "" : sourceNode.action);
     }
 
     public static void handleServerData(String rawPayload) {
@@ -652,6 +665,8 @@ public final class LootPoolEditorScreen440 extends Screen {
         }
         if (!previewDrops.isEmpty()) {
             previewDrops.clear();
+            testCountText = "";
+            testCapNote = "";
             refreshRowWidgets(false);
         }
     }
@@ -674,6 +689,8 @@ public final class LootPoolEditorScreen440 extends Screen {
         if (hadStrip) {
             statusText = "";
             previewDrops.clear();
+            testCountText = "";
+            testCapNote = "";
             refreshRowWidgets(false);
         }
         updateActionButtons();
@@ -874,6 +891,22 @@ public final class LootPoolEditorScreen440 extends Screen {
         }
         refreshRowWidgets(false);
 
+        // Build 480: the node's own limits are saved with the GRAPH, not with the file. Before this the
+        // Save button sent only the rows, so raising «Шт» never reached the server: the chest kept the old
+        // cap and reopening the editor re-read the old node, which is why «Тест» showed 3 again too.
+        boolean nodeChanged = nodeLimitsUnsaved();
+        boolean nodeSaved = false;
+        boolean nodeSaveFailed = false;
+        if (nodeChanged) {
+            if (LootPoolNodeSave480.canSaveGraph(parentScreen)) {
+                nodeSaved = LootPoolNodeSave480.saveGraphOf(parentScreen);
+                nodeSaveFailed = !nodeSaved;
+            } else {
+                nodeSaveFailed = true;
+            }
+            if (nodeSaved) nodeActionAtOpenSaved();
+        }
+
         closeAfterSave = closeAfter;
         loading = true;
         if (!ChestLootNet436.sendPoolSave("SAVE", normName, validEntries)) {
@@ -882,8 +915,30 @@ public final class LootPoolEditorScreen440 extends Screen {
             statusColor = 0xFFFF7070;
             statusText = Component.translatable("gui.settledlands.loot_pool.editor.err_too_big").getString();
             refreshRowWidgets(false);
+        } else if (nodeSaveFailed) {
+            // The file is on its way but the node is not. Say so loudly rather than let the author
+            // believe «Шт» was stored - that silence is the whole bug.
+            statusColor = 0xFFFF7070;
+            statusText = Component.translatable("gui.settledlands.loot_pool.editor.node_save_failed").getString();
+            refreshRowWidgets(false);
+        } else if (nodeSaved) {
+            statusColor = 0xFF7FD8A0;
+            statusText = Component.translatable("gui.settledlands.loot_pool.editor.node_saved").getString();
+            refreshRowWidgets(false);
         }
         updateActionButtons();
+    }
+
+    /** Build 480: the node is stored now, so a later save must not report it as changed again. */
+    private void nodeActionAtOpenSaved() {
+        nodeActionSaved = sourceNode == null || sourceNode.action == null ? "" : sourceNode.action;
+    }
+
+    /** True when the node's limits differ from what is already stored. */
+    private boolean nodeLimitsUnsaved() {
+        if (sourceNode == null || sourceNode.action == null) return false;
+        String baseline = nodeActionSaved == null ? nodeActionAtOpen : nodeActionSaved;
+        return !sourceNode.action.equals(baseline);
     }
 
     private void runTestRoll() {
@@ -894,6 +949,8 @@ public final class LootPoolEditorScreen440 extends Screen {
             if (e != null) entries.add(e);
         }
         if (entries.isEmpty()) {
+            testCountText = "";
+            testCapNote = "";
             statusColor = 0xFFFFB048;
             statusText = Component.translatable("gui.settledlands.loot_pool.editor.preview_none").getString();
             refreshRowWidgets(false);
@@ -901,6 +958,13 @@ public final class LootPoolEditorScreen440 extends Screen {
         }
         LootPool436.Parsed spec = currentNodeSpec();
         List<LootPool436.Drop> rolled = LootPool436.rollDrops(entries, spec, previewRandom);
+        // Build 480: name the ceiling that bound this roll. «Шт» is only one of four, and a pool of 3 rows
+        // can never give more than 3 positions because rollDrops takes distinct rows - which is exactly
+        // what made a correct engine look broken.
+        LootPool436.RollLimits480 limits = LootPool436.describeLimits(entries, spec);
+        testCountText = Component.translatable("gui.settledlands.loot_pool.editor.preview_count",
+                Integer.valueOf(rolled.size()), Integer.valueOf(limits.hardMax)).getString();
+        testCapNote = capNoteFor(limits);
         if (rolled.isEmpty()) {
             int blocked = LootPool436.countBlockedBySpec(entries, spec);
             if (blocked >= entries.size()) {
@@ -933,6 +997,24 @@ public final class LootPoolEditorScreen440 extends Screen {
             }
         }
         return new LootPool436.Parsed(fileNameText, "", "", LootPool436.DEFAULT_ROLLS);
+    }
+
+    /**
+     * Build 480: a short, honest explanation of the binding ceiling. Empty when «Шт» itself is the limit
+     * and the roll simply matched it - there is nothing to explain then.
+     */
+    private String capNoteFor(LootPool436.RollLimits480 limits) {
+        if (limits.rollsDefaulted && limits.eligibleRows > limits.rollsCap) {
+            return Component.translatable("gui.settledlands.loot_pool.editor.cap_default").getString();
+        }
+        if ("pool".equals(limits.bottleneck) && limits.eligibleRows < limits.rollsCap) {
+            return Component.translatable("gui.settledlands.loot_pool.editor.cap_pool",
+                    Integer.valueOf(limits.eligibleRows)).getString();
+        }
+        if ("filters".equals(limits.bottleneck)) {
+            return Component.translatable("gui.settledlands.loot_pool.editor.cap_filters").getString();
+        }
+        return "";
     }
 
     private void tryCloseScreen() {
@@ -1269,12 +1351,20 @@ public final class LootPoolEditorScreen440 extends Screen {
                 nodeWgtLblX, labelY, 0xFF9AA5B8, false);
         graphics.drawString(font, Component.translatable("gui.settledlands.loot_pool.editor.node_rls_lbl"),
                 nodeRollsLblX, labelY, 0xFF9AA5B8, false);
+        // Build 480: these three live in the GRAPH, not in the pool file. Mark them while they are not
+        // stored yet, so «Сохранить» is never a surprise - and saving now stores them too.
+        if (nodeLimitsUnsaved()) {
+            // In the 8px gutter to the LEFT of the label, so it never sits on the edit box's border.
+            graphics.drawString(font, "*", nodeRollsLblX - 6, labelY, 0xFFF5B841, false);
+        }
     }
 
     private ItemStack renderBottomStrip(GuiGraphics graphics, int mouseX, int mouseY, int blockedCount) {
         ItemStack hovered = ItemStack.EMPTY;
         if (!previewDrops.isEmpty() && statusText.isEmpty()) {
-            String prefix = Component.translatable("gui.settledlands.loot_pool.editor.preview_lbl").getString();
+            String prefix = testCountText.isEmpty()
+                    ? Component.translatable("gui.settledlands.loot_pool.editor.preview_lbl").getString()
+                    : testCountText;
             graphics.drawString(font, prefix, panelX + 10, stripY + 4, 0xFFF5B841, false);
             int x = panelX + 14 + font.width(prefix);
             int maxXLimit = panelX + panelW - 28;
@@ -1293,6 +1383,12 @@ public final class LootPoolEditorScreen440 extends Screen {
                 }
                 if (over) hovered = d.stack;
                 x += 22;
+            }
+            // Build 480: say why the count stopped where it did, right next to the items.
+            if (!testCapNote.isEmpty() && x + 40 < maxXLimit) {
+                graphics.drawString(font, clip(font, testCapNote, maxXLimit - x - 4),
+                        x + 4, stripY + 4, 0xFFFF9E44, false);
+                x += font.width(clip(font, testCapNote, maxXLimit - x - 4)) + 8;
             }
             if (blockedCount > 0 && x + 60 < maxXLimit) {
                 String warn = Component.translatable(
