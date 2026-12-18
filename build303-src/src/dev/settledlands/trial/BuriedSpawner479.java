@@ -98,6 +98,7 @@ public final class BuriedSpawner479 {
                 mob.discard();
                 return null;
             }
+            TrialSpawnerSpawn482.finalizeMob((Mob) mob);
             ((Mob) mob).setPersistenceRequired();
             if (!level.addFreshEntity(mob)) {
                 mob.discard();

@@ -3,6 +3,7 @@ package dev.settledlands.mixin.compat;
 import dev.settledlands.trial.BuriedSpawner479;
 import dev.settledlands.trial.TrialSpawnerBridge446;
 import dev.settledlands.trial.TrialSpawnerEvents446;
+import dev.settledlands.trial.TrialSpawnerSpawn482;
 import dev.settledlands.trial.TrialWaveBudget465;
 import java.util.List;
 import net.minecraft.server.level.ServerLevel;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -97,6 +99,20 @@ public abstract class TrialSpawnerEntityMixin446 {
             at = @At("RETURN"), require = 0, remap = false)
     private void settledlands$rememberPick479(RandomSource rnd, CallbackInfoReturnable<Object> cir) {
         settledlands$lastPick479 = cir.getReturnValue();
+    }
+
+    /**
+     * Build 482: Trial Tuner v8.1 skips Mob#finalizeSpawn on its normal success path. Run the vanilla
+     * spawn lifecycle before marking the mob persistent and before applying ominous traits, so mods
+     * that initialize mob AI/targeting through normal spawn finalization see Trial Spawner mobs too.
+     */
+    @Redirect(method = "spawnOne(Lnet/minecraft/server/level/ServerLevel;)Z",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/world/entity/Mob;setPersistenceRequired()V"),
+            require = 0, remap = false)
+    private void settledlands$finalizeTrialMob482(Mob mob) {
+        TrialSpawnerSpawn482.finalizeMob(mob);
+        mob.setPersistenceRequired();
     }
 
     /**

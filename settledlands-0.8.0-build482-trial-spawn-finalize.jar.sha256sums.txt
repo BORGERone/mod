@@ -1,0 +1,1 @@
+715a5f24a9ac32fd18ff65af27c837de4f3fc2de18c44101550d2679e8ede31f  settledlands-0.8.0-build482-trial-spawn-finalize.jar

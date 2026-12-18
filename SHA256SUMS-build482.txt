@@ -1,0 +1,3 @@
+715a5f24a9ac32fd18ff65af27c837de4f3fc2de18c44101550d2679e8ede31f  settledlands-0.8.0-build482-trial-spawn-finalize.jar
+5d1a28a28d84de103cbea4b490d84be649e024e1c7626a598c767e06500397c4  SettledLands-Build482-TrialSpawnFinalize-Source.zip
+c6c2208f7f3254c2055ef0d54641becc343f212b054dabeb3885147a300b5c5d  README-Build482-RU.md
